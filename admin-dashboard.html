@@ -225,7 +225,7 @@
           </div>
           <div class="card" id="publicSharePanel">
             <div class="row"><div><h3>แชร์ Roadmap แบบไม่ต้องล็อกอิน</h3><p class="muted">ส่ง URL ให้ลูกค้าดูสถานะ Phase และ Checklist ได้ทันที ไม่ต้องลงทะเบียนอีเมล</p></div><span class="status-pill" id="publicShareStatus">ยังไม่เปิดแชร์</span></div>
-            <div class="notice" style="margin-top:14px">ลิงก์นี้ดูได้อย่างเดียว ไม่มีปุ่มแก้งานหรือ Approve และไม่แสดงข้อมูลการเงิน บัญชีลูกค้าไม่จำเป็นสำหรับลิงก์นี้</div>
+            <div class="notice" style="margin-top:14px">ลิงก์นี้ดูได้อย่างเดียว ไม่มีปุ่มแก้งานหรือ Approve และจะแสดงเฉพาะยอดเงินกับสถานะชำระเงินเมื่อ Project เปิดสิทธิ์การเงิน (ไม่แสดงข้อมูลบัญชีหรือบันทึกภายใน)</div>
             <label>ลิงก์สำหรับแชร์<input id="publicShareUrl" type="text" readonly placeholder="กดเปิดลิงก์เพื่อสร้าง URL เฉพาะ Project"></label>
             <div class="builder-actions" style="margin-top:12px;flex-wrap:wrap">
               <button type="button" id="publicSharePublish">เปิดลิงก์ดูอย่างเดียว</button>
@@ -272,7 +272,7 @@
 </dialog>
 
 <script src="./firebase-config.js?v=20261017-exact"></script>
-<script type="module" src="./admin-v7.js?v=20261220-finance-v8-final"></script>
-<script type="module" src="./phase-finance-v8.js?v=20261220-finance-v8-privacy"></script>
-<script type="module" src="./public-share-admin.js?v=20261220-link-sharing-2"></script>
+<script type="module" src="./admin-v7.js?v=20261220-payment-amount-final"></script>
+<script type="module" src="./phase-finance-v8.js?v=20261220-payment-amount-final"></script>
+<script type="module" src="./public-share-admin.js?v=20261220-payment-amount-final"></script>
 </body></html>
