@@ -1,5 +1,5 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
-import { getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
+import { getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,sendPasswordResetEmail } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import { getFirestore,doc,getDoc,updateDoc,onSnapshot,serverTimestamp,collection,getDocs } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 const $=id=>document.getElementById(id);
@@ -83,7 +83,20 @@ function resetSession(){if(projectUnsub)projectUnsub();if(selfMemberUnsub)selfMe
 
 if(!cfg?.apiKey||!cfg?.projectId){show('setup',true);}else{
   const app=initializeApp(cfg);auth=getAuth(app);db=getFirestore(app);
-  $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').textContent='';try{await signInWithEmailAndPassword(auth,$('email').value,$('password').value);}catch(_){$('loginError').textContent='เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน';}});
+  $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').className='error';$('loginError').textContent='';try{await signInWithEmailAndPassword(auth,$('email').value,$('password').value);}catch(_){$('loginError').textContent='เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน';}});
+  $('forgotPassword').onclick=async()=>{
+    const email=$('email').value.trim();
+    $('loginError').textContent='';
+    if(!email){$('loginError').className='error';$('loginError').textContent='กรุณากรอกอีเมลก่อน แล้วกด “ลืมรหัสผ่าน?”';return;}
+    try{
+      await sendPasswordResetEmail(auth,email);
+      $('loginError').className='ok';
+      $('loginError').textContent='ส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่ '+email+' แล้ว กรุณาตรวจ Inbox และ Spam';
+    }catch(e){
+      $('loginError').className='error';
+      $('loginError').textContent='ส่งอีเมลรีเซ็ตรหัสผ่านไม่สำเร็จ กรุณาตรวจสอบอีเมลอีกครั้ง';
+    }
+  };
   $('logout').onclick=()=>signOut(auth);$('project').addEventListener('change',e=>subscribeProject(e.target.value));$('saveNotes').onclick=()=>writeProject({notes:$('notes').value});$('adminConsole').onclick=()=>location.href='./admin-dashboard.html?project='+encodeURIComponent(projectId||'');
   onAuthStateChanged(auth,async u=>{if(!u){resetSession();return;}currentUser=u;show('login',false);try{const snap=await getDoc(doc(db,'members',u.uid));if(!snap.exists())throw new Error('บัญชีนี้ยังไม่ได้รับสิทธิ์');const m=snap.data();if(m.active===false)throw new Error('บัญชีนี้ถูกปิดสิทธิ์');memberData=m;role=m.role;$('identity').textContent=u.email;show('adminConsole',role==='admin');show('clientApp',true);if(role==='admin'){$('editHint').textContent='Admin Preview — หน้านี้เป็นหน้าตาลูกค้าและถูกตั้งเป็น Read-only';}await loadProjects();if(!projectCatalog.length)throw new Error('บัญชีนี้ยังไม่มี Project ที่เข้าถึงได้');}catch(err){$('loginError').textContent=err.message;await signOut(auth);}});
 }
