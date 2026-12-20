@@ -101,7 +101,10 @@ async function activate(){
    projectId:selected,token,enabled:true,
    updatedAt:serverTimestamp(),updatedBy:user.uid
   });
-  if(old)batch.update(doc(db,'publicRoadmaps',old),{enabled:false,updatedAt:serverTimestamp()});
+  if(old){
+   const previous=await getDoc(doc(db,'publicRoadmaps',old));
+   if(previous.exists())batch.update(previous.ref,{enabled:false,updatedAt:serverTimestamp()});
+  }
   await batch.commit();
   share={projectId:selected,token,enabled:true};
   lastPublished=token+':'+JSON.stringify(safeProjection());
@@ -115,9 +118,10 @@ async function revoke(){
  if(!confirm('ยกเลิกลิงก์นี้? ทุกคนที่ถือ URL นี้จะเปิดข้อมูลใหม่ไม่ได้'))return;
  const id=selected,token=share.token;
  try{
+  const existing=await getDoc(doc(db,'publicRoadmaps',token));
   const batch=writeBatch(db);
   batch.update(doc(db,'projectShares',id),{enabled:false,updatedAt:serverTimestamp(),updatedBy:user.uid});
-  batch.update(doc(db,'publicRoadmaps',token),{enabled:false,updatedAt:serverTimestamp()});
+  if(existing.exists())batch.update(existing.ref,{enabled:false,updatedAt:serverTimestamp()});
   await batch.commit();share={...share,enabled:false};lastPublished='';
   note('ปิดลิงก์แล้ว หากต้องการแชร์ใหม่ ระบบจะออกลิงก์ใหม่ให้');
   render();
