@@ -223,6 +223,20 @@
               <button id="deleteProject" class="danger" type="button">ลบ Project ถาวร</button>
             </div>
           </div>
+          <div class="card" id="publicSharePanel">
+            <div class="row"><div><h3>แชร์ Roadmap แบบไม่ต้องล็อกอิน</h3><p class="muted">ส่ง URL ให้ลูกค้าดูสถานะ Phase และ Checklist ได้ทันที ไม่ต้องลงทะเบียนอีเมล</p></div><span class="status-pill" id="publicShareStatus">ยังไม่เปิดแชร์</span></div>
+            <div class="notice" style="margin-top:14px">ลิงก์นี้ดูได้อย่างเดียว ไม่มีปุ่มแก้งานหรือ Approve และไม่แสดงข้อมูลการเงิน บัญชีลูกค้าไม่จำเป็นสำหรับลิงก์นี้</div>
+            <label>ลิงก์สำหรับแชร์<input id="publicShareUrl" type="text" readonly placeholder="กดเปิดลิงก์เพื่อสร้าง URL เฉพาะ Project"></label>
+            <div class="builder-actions" style="margin-top:12px;flex-wrap:wrap">
+              <button type="button" id="publicSharePublish">เปิดลิงก์ดูอย่างเดียว</button>
+              <button type="button" id="publicShareCopy" class="secondary">คัดลอกลิงก์</button>
+              <button type="button" id="publicShareRefresh" class="secondary">อัปเดตข้อมูลลิงก์</button>
+              <button type="button" id="publicShareRegenerate" class="secondary">เปลี่ยนลิงก์ใหม่</button>
+              <button type="button" id="publicShareRevoke" class="danger">ยกเลิกการแชร์</button>
+            </div>
+            <p id="publicShareMessage" class="muted" role="status"></p>
+            <p class="muted">ข้อมูลลิงก์จะซิงก์อัตโนมัติขณะ Admin เปิด Project ใน Dashboard และกดอัปเดตด้วยตนเองได้ทุกเมื่อ</p>
+          </div>
           <p id="projectMessage" class="muted"></p>
         </section>
       </section>
@@ -260,4 +274,5 @@
 <script src="./firebase-config.js?v=20261017-exact"></script>
 <script type="module" src="./admin-v7.js?v=20261220-finance-v8-final"></script>
 <script type="module" src="./phase-finance-v8.js?v=20261220-finance-v8-privacy"></script>
+<script type="module" src="./public-share-admin.js?v=20261220-link-sharing-1"></script>
 </body></html>
