@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>DeepDesign · Roadmap Viewer</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#182b48;background:#f2f5fb}
+*{box-sizing:border-box}body{margin:0}header{background:#112b4b;color:#fff;padding:24px max(18px,calc((100vw - 1100px)/2))}
+.brand{font-size:12px;color:#b6c9e3;letter-spacing:2px}.heading{font-weight:800;font-size:25px;margin:8px 0}
+header p{color:#d0ddec;margin:4px 0}main{max-width:1100px;margin:26px auto;padding:0 18px 40px}
+.card{background:white;border:1px solid #dbe4ef;border-radius:18px;box-shadow:0 8px 28px rgba(28,54,92,.04);padding:22px;margin-bottom:16px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.muted{color:#60718b;font-size:14px}.pill{display:inline-block;background:#e8f1ff;color:#215b9c;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:800}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.metric-value{font-size:25px;font-weight:800;color:#205d9c;margin-top:5px}
+.track{height:12px;background:#e8edf5;border-radius:999px;overflow:hidden;margin-top:14px}.fill{height:100%;background:#2572c5;border-radius:999px;width:0;transition:width .3s}
+.phases{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+h1,h2,h3{margin:0 0 11px}h2{font-size:19px}h3{font-size:18px}
+p{line-height:1.7;margin:12px 0}.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0}
+.detail{border-radius:12px;padding:12px 15px;background:#f5f8fc;font-size:14px}
+.details strong{display:block;margin-top:6px}.tasks{border-top:1px solid #e3e9f0;margin-top:14px;padding-top:14px}
+.task{display:flex;align-items:flex-start;gap:10px;padding:7px 0;font-size:14px;line-height:1.55}
+.mark{flex:0 0 21px;width:21px;height:21px;border-radius:6px;text-align:center;font-weight:bold;background:#e7edf6;color:#64748b}
+.mark.checked{background:#d9f7e6;color:#097a4c}
+.status{display:inline-block;padding:5px 10px;border-radius:999px;background:#edf3fa;font-size:12px;font-weight:700;color:#3d5d86}
+.approved{color:#087347;background:#ddf7e9}.needsfix{color:#9c5716;background:#fff0d7}
+footer{text-align:center;font-size:12px;color:#789;margin:28px auto}
+.hidden{display:none!important}#error{border-color:#f3c2c9;color:#a02c38}
+@media(max-width:750px){.phases{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:17px}.details{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><div class="brand">DEEPDESIGN · CLIENT ROADMAP</div>
+  <div class="heading">Project Roadmap</div>
+  <p>ลิงก์ดูความคืบหน้าแบบไม่ต้องเข้าสู่ระบบ · ดูได้อย่างเดียว</p>
+</header>
+<main>
+<div id="loading" class="card">กำลังโหลด Roadmap...</div>
+<div id="error" class="card hidden" role="alert">ลิงก์ไม่ถูกต้อง ถูกยกเลิก หรือไม่ได้รับอนุญาตให้เข้าถึงแล้ว กรุณาขอลิงก์ใหม่จาก DeepDesign</div>
+<div id="view" class="hidden">
+ <div class="card">
+   <div class="row"><div><h1 id="name">Project</h1><div class="muted" id="synced">-</div></div><span class="pill" id="projectStatus">Active</span></div>
+   <div class="row" style="margin-top:20px"><strong>ความคืบหน้าทั้งโครงการ</strong><strong id="percent">0%</strong></div>
+   <div class="track"><div class="fill" id="progressFill"></div></div>
+ </div>
+ <div class="metrics" style="margin-bottom:28px">
+   <div class="card"><div class="muted">Phase ทั้งหมด</div><div class="metric-value" id="phaseTotal">0</div></div>
+   <div class="card"><div class="muted">เสร็จแล้ว</div><div class="metric-value" id="phaseDone">0</div></div>
+   <div class="card"><div class="muted">Checklist</div><div class="metric-value" id="taskProgress">0/0</div></div>
+   <div class="card"><div class="muted">กำลังดำเนินการ</div><div class="metric-value" id="phaseDoing">0</div></div>
+ </div>
+ <h2>Roadmap & Checklist</h2>
+ <div id="phases" class="phases" aria-live="polite"></div>
+</div>
+<footer>ข้อมูลนี้เป็นสำเนาสำหรับแชร์จาก DeepDesign · ไม่แสดงค่าใช้จ่ายหรือข้อมูลหลังบ้าน · ผู้ถือ URL สามารถดูได้</footer>
+</main>
+<script src="./firebase-config.js?v=20261017-exact"></script>
+<script type="module" src="./public-view.js?v=20261220-public-share-1"></script>
+</body>
+</html>
