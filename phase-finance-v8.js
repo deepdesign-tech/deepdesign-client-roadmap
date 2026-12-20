@@ -112,7 +112,8 @@ function renderClient(){
   if(mode==='legacy'){
     const section=$('legacyClientFinance');if(section)section.classList.toggle('hidden',!canSeeFinance());
   }
-  if(!mount||!canSeeFinance())return;
+  if(!canSeeFinance()){if(mount)mount.innerHTML='';return;}
+  if(!mount)return;
   const rows=defs();
   mount.innerHTML=rows.length?rows.map((phase,i)=>{
     const fin=finances[phase.id];
@@ -215,11 +216,18 @@ if(config?.apiKey&&config?.projectId){
   onAuthStateChanged(auth,u=>{
     user=u;
     if(stopMember){stopMember();stopMember=null;}
-    if(!u){stop();selected=null;member=null;return;}
+    if(!u){
+      stop();selected=null;member=null;
+      if($('clientPhaseFinance'))$('clientPhaseFinance').innerHTML='';
+      if($('legacyClientFinanceCards'))$('legacyClientFinanceCards').innerHTML='';
+      return;
+    }
     stopMember=onSnapshot(doc(db,'members',u.uid),snap=>{
       member=snap.exists()?snap.data():null;
       if(!member||member.active===false){
         stop();selected=null;
+        if($('clientPhaseFinance'))$('clientPhaseFinance').innerHTML='';
+        if($('legacyClientFinanceCards'))$('legacyClientFinanceCards').innerHTML='';
         if($('financeClientTab'))$('financeClientTab').classList.add('hidden');
         if($('client-view-finance'))$('client-view-finance').classList.add('hidden');
         if($('legacyClientFinance'))$('legacyClientFinance').classList.add('hidden');
