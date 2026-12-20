@@ -13,9 +13,9 @@ DeepDesign Client Marketing Roadmap Dashboard
 1. Admin creates a Project and designs its Phases. Under each Phase, set **ผู้รับผิดชอบงาน (ชื่อ/ทีม)**, optional owner email, `durationDays`, due date and internal checklist.
 2. Admin updates production progress in **ความคืบหน้า**. A separate **ตรวจงาน & การเงิน** workspace lets DeepDesign set status `pending`, `approved`, or `changes_requested`, plus internal review notes. **Clients never press Approve**.
 3. For each Phase, Admin enters amount (THB), paid amount, payment status (`unpaid`, `partial`, `paid`), and optional payment note. These records live in `projects/{projectId}/phaseFinances/{phaseId}` rather than the client-readable Project document.
-4. In **Project → ตั้งค่า**, choose **แสดงค่าใช้จ่ายและสถานะชำระเงินให้ลูกค้า** per Project, default OFF. Turning it ON allows authorized members of *that Project* to view the finance tab; other Projects are unaffected.
-5. Firestore Rules enforce client financial privacy and restrict **all review writes and all finance writes to DeepDesign Admin**. Disabling the per-project switch revokes future client Firestore reads. The UI clears previously displayed finance amounts after revocation.
-6. Completed Projects retain their history; permanent deletion also removes finance/review subcollection documents when executed from the latest Admin UI.
+4. In **Project → ตั้งค่า**, choose **แสดงค่าใช้จ่ายและสถานะชำระเงินให้ลูกค้า** per Project, default OFF. When ON, authorized clients and the no-login share viewer (if enabled) see only the **Phase amount (THB) and payment status**. Other Projects remain hidden.
+5. Firestore Rules make the full `phaseFinances` records **Admin-only**. `clientPaymentOverview/{phaseId}` is updated atomically with the Admin finance record and contains only `phaseId`, `amount`, `paymentStatus`, and `updatedAt`. Unauthorized Projects cannot read it. Disabling the per-project switch revokes future client reads; the UI clears displayed payment data. New Admin sessions automatically backfill existing finance records into the sanitized collection.
+6. Completed Projects retain history. Permanent deletion removes private finance, sanitized client payment overview, review, and public share documents.
 
 ### Security / limitations
 
@@ -42,10 +42,10 @@ Uses **GitHub Pages + Firebase Authentication Email/Password + Firestore** and w
 
 - Admin: open a Project in `admin-dashboard.html` and use **ตั้งค่า → แชร์ Roadmap แบบไม่ต้องล็อกอิน**, or use the corresponding sharing card in `dashboard-v5.html`.
 - Choose **เปิดลิงก์ดูอย่างเดียว** to generate a cryptographically random 256-bit URL token. Use **คัดลอกลิงก์** and send it to the customer. Anyone who has the full URL can view the public snapshot; do not post it openly.
-- The public viewer `public-view.html#key=...` uses a **Firestore document get** (not a collection query) and requires no account. It displays the Project name, roadmap stages, due dates, assignee names, progress checklists, and DeepDesign admin approval states as **read-only** information.
-- This share is a **sanitized projection** in `publicRoadmaps/{randomToken}`. The underlying `projects`, `members`, `phaseFinances`, reviewer details, internal notes, and assignee email addresses are **not** exposed by these public links.
+- The public viewer `public-view.html#key=...` uses **individual Firestore document reads** (never a collection query) without login. It displays Project name, stages, due dates, assignees, and checklist progress; optional Phase amount and payment status appear when Admin enables finance sharing. All information is read-only.
+- Public shares use a **sanitized Roadmap projection** at `publicRoadmaps/{randomToken}` and a separately protected `publicRoadmapPayments/{randomToken}` with only `amount` and `paymentStatus` per Phase (no paidAmount, billing notes, bank or transfer details). Financial data is displayed only while the Project finance-sharing switch is ON and the share token remains enabled.
 - `projectShares/{projectId}` stores the Admin-only secret token configuration; Firestore Security Rules check both the public document and this configuration on reads. Collection listing is denied.
 - **ยกเลิกการแชร์** revokes the URL; **เปลี่ยนลิงก์ใหม่** invalidates the previous URL.
-- Updates are published automatically **while an Admin has the Project open**. When no Admin is connected, the public document can lag behind edits made elsewhere. Use **อัปเดตข้อมูลลิงก์** before sharing or after major changes. This is NOT a server-driven 24/7 mirroring mechanism: automatic syncing from all editors without an Admin session would require an additional server-side integration not included in the free Spark implementation.
+- Public Roadmap and payment snapshots are published **while an Admin has the Project open**. When no Admin is connected, the public snapshot may lag behind direct Firestore edits; use **อัปเดตข้อมูลลิงก์** after major changes. This is NOT server-driven 24/7 mirroring. Logged-in Client Portal amounts and statuses are updated atomically by Admin and synchronized via Firestore listeners.
 - Admin permanent Project deletion also deletes its share metadata and public snapshot.
 - Deploy the updated `firestore.rules` before creating the first share. Existing authenticated Client Portal access remains available separately.
