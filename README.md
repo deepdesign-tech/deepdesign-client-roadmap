@@ -2,22 +2,28 @@
 DeepDesign Client Marketing Roadmap Dashboard
 
 
-## Project + Dynamic Phase Builder
+## Multi-project Roadmap, DeepDesign approvals & optional client finance
 
-- Admin: `admin-dashboard.html` — create Projects, build Phases, assign owners and client reviewers, manage users and close/archive Projects.
-- Client: `client-dashboard.html` — show progress, delivery dates and phase-by-phase client approvals.
-- Legacy view: `dashboard-v5.html` — retained for existing links and also shows approval controls.
+- Admin UI: `admin-dashboard.html` — Projects, per-Phase Roadmap Builder, progress, **DeepDesign-only approvals**, and the new **ตรวจงาน & การเงิน** tab.
+- Client UI: `client-dashboard.html` — view project stages, assignees, checklist progress and **read-only approval status**. A finance tab is visible only when that Project explicitly enables finance sharing.
+- Legacy V5: `dashboard-v5.html` — retained for previous links. The builder now includes assignee name/email. A new finance panel appears for Admin.
 
-### Client phase approval workflow
+### Workflow
 
-1. In **Clients & Access**, grant a client email Viewer or Editor access to the Project.
-2. In **Roadmap Builder**, set each Phase's **assignee**, optional assignee email, and **client reviewer email** (select the user who already has access). Set the planned delivery date if needed.
-3. Save Roadmap. Admin creates or updates `projects/{projectId}/phaseReviews/{phaseId}` in **draft** status. When the work is ready, open the Project's **Progress** tab and select **Send to client for review** on that Phase. Assignments and review records remain separate from internal progress.
-4. After Admin sends the Phase for review, the assigned client logs in to the Client Portal, checks the **client acceptance checklist**, then chooses **Approve Phase** or **Request changes** (with a comment). Other Project members can read the status but cannot approve for them.
-5. If changes are requested, DeepDesign revises the work and Admin uses **Send for review again** in the Project progress tab to reset the acceptance checklist. A previously approved Phase can likewise be reopened for review by Admin.
-6. Client approval is intentionally separate from DeepDesign's internal Phase status. Admin/Editor still manages production checklist and status; customer approval does not silently change internal progress.
+1. Admin creates a Project and designs its Phases. Under each Phase, set **ผู้รับผิดชอบงาน (ชื่อ/ทีม)**, optional owner email, `durationDays`, due date and internal checklist.
+2. Admin updates production progress in **ความคืบหน้า**. A separate **ตรวจงาน & การเงิน** workspace lets DeepDesign set status `pending`, `approved`, or `changes_requested`, plus internal review notes. **Clients never press Approve**.
+3. For each Phase, Admin enters amount (THB), paid amount, payment status (`unpaid`, `partial`, `paid`), and optional payment note. These records live in `projects/{projectId}/phaseFinances/{phaseId}` rather than the client-readable Project document.
+4. In **Project → ตั้งค่า**, choose **แสดงค่าใช้จ่ายและสถานะชำระเงินให้ลูกค้า** per Project, default OFF. Turning it ON allows authorized members of *that Project* to view the finance tab; other Projects are unaffected.
+5. Firestore Rules enforce client financial privacy and restrict **all review writes and all finance writes to DeepDesign Admin**. Disabling the per-project switch revokes future client Firestore reads. The UI clears previously displayed finance amounts after revocation.
+6. Completed Projects retain their history; permanent deletion also removes finance/review subcollection documents when executed from the latest Admin UI.
 
-Phase review data is synced in real time using Firestore listeners. Reviewer permissions are enforced on the server with Firebase Authentication UID and Firestore Security Rules, not only by disabled UI controls. Firestore rules must be deployed after a rules change.
+### Security / limitations
+
+- Login is required for client access. No public unauthenticated billing view.
+- Approval outcomes are in `projects/{projectId}/phaseReviews/{phaseId}`, with `reviewedByRole: 'admin'` distinguishing newly admin-approved work from historical client review records.
+- Finance is stored in a separate collection; UI-only hiding would not be sufficient. Security Rules must be deployed after the code change, otherwise new finance writes/reads may fail.
+- Authenticated users who already viewed or copied financial data before access was revoked may retain their own copies or screenshots. Revoking a permission cannot erase existing copies.
+- Spark no-cost plan applies **within Firebase free quotas**, not as an unlimited-use guarantee.
 
 ### Deploy Firestore Security Rules (Mac Terminal)
 
