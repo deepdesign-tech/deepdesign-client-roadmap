@@ -199,7 +199,20 @@ function resetSession(){if(projectUnsub)projectUnsub();if(projectsUnsub)projects
 
 if(!cfg?.apiKey||!cfg?.projectId){show('setup',true);}else{
   const app=initializeApp(cfg);auth=getAuth(app);db=getFirestore(app);
-  $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').textContent='';try{await signInWithEmailAndPassword(auth,$('email').value,$('password').value);}catch(_){$('loginError').textContent='เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน';}});
+  $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').className='error';$('loginError').textContent='';try{await signInWithEmailAndPassword(auth,$('email').value,$('password').value);}catch(_){$('loginError').textContent='เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน';}});
+  $('forgotPassword').onclick=async()=>{
+    const email=$('email').value.trim();
+    $('loginError').textContent='';
+    if(!email){$('loginError').className='error';$('loginError').textContent='กรุณากรอกอีเมลก่อน แล้วกด “ลืมรหัสผ่าน?”';return;}
+    try{
+      await sendPasswordResetEmail(auth,email);
+      $('loginError').className='ok';
+      $('loginError').textContent='ส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่ '+email+' แล้ว กรุณาตรวจ Inbox และ Spam';
+    }catch(e){
+      $('loginError').className='error';
+      $('loginError').textContent='ส่งอีเมลรีเซ็ตรหัสผ่านไม่สำเร็จ กรุณาตรวจสอบอีเมลอีกครั้ง';
+    }
+  };
   $('logout').onclick=()=>signOut(auth);
 
   $('project').addEventListener('change',e=>subscribeProject(e.target.value));
