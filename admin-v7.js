@@ -28,17 +28,12 @@ function phaseProgress(def,index){const p=data.phases||{};return p[def.id]||p[St
 function reviewStatusText(status){return ({draft:'ยังไม่ตรวจงาน',pending:'รอตรวจงาน',approved:'Approved โดย DeepDesign',changes_requested:'ต้องแก้ไขงาน'})[status]||'รอตรวจงาน';}
 function adminReviewPanel(phase){
   const r=phaseReviews[phase.id];
-  const verified=r?.reviewedByRole==='admin';
-  const status=verified?r.status:'pending';
-  const feedback=verified?(r.feedback||''):'';
-  const options=[['pending','รอตรวจงาน'],['approved','Approved'],['changes_requested','ต้องแก้ไขงาน']];
+  const status=r?.reviewedByRole==='admin'?r.status:'pending';
   return '<div class="notice" style="margin-top:14px">'+
-    '<div class="row"><strong>อนุมัติงานโดย DeepDesign</strong><span class="status-pill">'+esc(reviewStatusText(status))+'</span></div>'+
-    '<p class="muted">ผู้รับผิดชอบ: '+esc(phase.assignee||'ยังไม่กำหนด')+(phase.assigneeEmail?' · '+esc(phase.assigneeEmail):'')+'</p>'+
-    '<label>สถานะการตรวจงาน<select data-approval-status="'+esc(phase.id)+'">'+options.map(([v,t])=>'<option value="'+v+'" '+(status===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
-    '<label>หมายเหตุการตรวจ<input data-approval-note="'+esc(phase.id)+'" maxlength="1000" value="'+esc(feedback)+'" placeholder="เช่น ผ่านการตรวจคุณภาพ หรือจุดที่ต้องแก้ไข"></label>'+
-    '<div class="row"><button type="button" class="secondary compact" data-approval-save="'+esc(phase.id)+'">บันทึกสถานะตรวจงาน</button>'+
-    (verified&&r.reviewedAt?.toDate?'<span class="muted">อัปเดต '+esc(r.reviewedAt.toDate().toLocaleString('th-TH'))+'</span>':'')+'</div>'+
+    '<div class="row"><div><strong>ผลตรวจงาน</strong><div class="muted">DeepDesign เป็นผู้อนุมัติ</div></div>'+
+    '<span class="status-pill">'+esc(reviewStatusText(status))+'</span></div>'+
+    '<div class="row" style="margin-top:10px"><span class="muted">ผู้รับผิดชอบ: '+esc(phase.assignee||'ยังไม่กำหนด')+'</span>'+
+    '<button class="secondary compact" type="button" data-open-finance-tab="true">จัดการอนุมัติ / การเงิน</button></div>'+
     '</div>';
 }
 function statusText(s){return ({active:'Active',paused:'Paused',completed:'Completed',archived:'Archived'})[s]||'Active';}
@@ -140,22 +135,7 @@ function renderProgress(){
     const current=p[id]||p[idx]||{status:'todo',tasks:{}};current.deliveredDate=el.value;p[id]=current;
     await writeProject({phases:p});
   }));
-  document.querySelectorAll('[data-approval-save]').forEach(btn=>btn.addEventListener('click',async()=>{
-    if(!projectId||locked)return notify('Project นี้ปิดแล้ว ต้องเปิด Project ก่อนเปลี่ยนสถานะ',true);
-    const phaseId=btn.dataset.approvalSave;
-    const status=document.querySelector('[data-approval-status="'+phaseId+'"]')?.value||'pending';
-    const feedback=document.querySelector('[data-approval-note="'+phaseId+'"]')?.value.trim()||'';
-    btn.disabled=true;
-    try{
-      await setDoc(doc(db,'projects',projectId,'phaseReviews',phaseId),{
-        phaseId,status,feedback,
-        reviewedBy:currentUser.uid,reviewedByEmail:currentUser.email,
-        reviewedByRole:'admin',reviewedAt:serverTimestamp(),updatedAt:serverTimestamp()
-      },{merge:true});
-      notify('บันทึกผลตรวจโดย DeepDesign แล้ว');
-    }catch(e){notify('บันทึกผลตรวจไม่สำเร็จ: '+e.message,true);}
-    finally{btn.disabled=false;}
-  }));
+  document.querySelectorAll('[data-open-finance-tab]').forEach(btn=>btn.addEventListener('click',()=>switchProjectTab('finance')));
 }
 function renderLifecycle(){
   const s=data.status||'active';
