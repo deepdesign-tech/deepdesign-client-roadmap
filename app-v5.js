@@ -57,13 +57,19 @@ function reviewPanel(d){
 }
 function phaseDateControls(d,i,pr){
   const active=!['completed','archived'].includes(data.status||'active');
-  const due=role==='admin'&&active
+  const duration=(role==='admin'&&active)
+    ? '<input type="number" min="1" max="3650" step="1" data-phase-duration="'+esc(d.id)+'" value="'+esc(d.durationDays??'')+'" placeholder="เช่น 3">'
+    : '<div class="muted">'+esc(d.durationDays?d.durationDays+' วัน':'ยังไม่ระบุ')+'</div>';
+  const due=(role==='admin'&&active)
     ? '<input type="date" data-phase-due="'+esc(d.id)+'" value="'+esc(d.dueDate||'')+'">'
     : '<div class="muted">'+esc(dateText(d.dueDate))+'</div>';
-  const delivered=writable()&&active
-    ? '<input type="date" data-phase-delivered="'+esc(d.id)+'" data-phase-index="'+i+'" value="'+esc(pr.deliveredDate||'')+'">'
-    : '<div class="muted">'+esc(dateText(pr.deliveredDate))+'</div>';
-  return '<div class="two" style="margin:10px 0"><label>กำหนดส่งงาน'+due+'</label><label>วันที่ส่งงานจริง'+delivered+'</label></div>';
+  const main='<div class="two" style="margin:10px 0"><label>ระยะเวลางาน (วัน)'+duration+'</label><label>กำหนดส่งงานของ Phase นี้'+due+'</label></div>';
+  const delivered=(pr.status==='done'||pr.deliveredDate)
+    ? (writable()&&active
+        ? '<details style="margin-bottom:10px"><summary style="cursor:pointer">ข้อมูลวันที่ส่งงานจริง'+(pr.deliveredDate?' · '+esc(dateText(pr.deliveredDate)):'')+'</summary><label>วันที่ส่งงานจริง<input type="date" data-phase-delivered="'+esc(d.id)+'" data-phase-index="'+i+'" value="'+esc(pr.deliveredDate||'')+'"></label></details>'
+        : '<div class="muted">วันที่ส่งงานจริง: '+esc(dateText(pr.deliveredDate))+'</div>')
+    : '';
+  return main+delivered;
 }
 function statusText(s){ return ({active:'Active',paused:'Paused',archived:'Archived'})[s]||'Active'; }
 
@@ -87,6 +93,17 @@ function renderRoadmap(){
   }));
   document.querySelectorAll('[data-status-phase]').forEach(el=>el.addEventListener('change',async()=>{
     const p=deepCopy(data.phases||{}), id=el.dataset.statusPhase, idx=el.dataset.phaseIndex; const current=p[id]||p[idx]||{tasks:{}}; current.status=el.value; p[id]=current; await writeProject({phases:p});
+  }));
+  document.querySelectorAll('[data-phase-duration]').forEach(el=>el.addEventListener('change',async()=>{
+    if(role!=='admin')return;
+    const value=el.value.trim();
+    if(value && (!/^\d+$/.test(value)||Number(value)<1||Number(value)>3650)){
+      notify('ระยะเวลางานต้องเป็นจำนวนเต็ม 1–3650 วัน',true);return;
+    }
+    const defs=deepCopy(projectDefs()),phase=defs.find(d=>d.id===el.dataset.phaseDuration);if(!phase)return;
+    phase.durationDays=value?Number(value):null;
+    try{await updateDoc(doc(db,'projects',projectId),{phaseDefinitions:defs,phaseSchemaVersion:2,updatedAt:serverTimestamp()});notify('บันทึกระยะเวลางานแล้ว');}
+    catch(e){notify('บันทึกระยะเวลางานไม่สำเร็จ: '+e.message,true);}
   }));
   document.querySelectorAll('[data-phase-due]').forEach(el=>el.addEventListener('change',async()=>{
     if(role!=='admin')return;
@@ -165,9 +182,10 @@ function subscribeSelfMember(uid){ if(selfMemberUnsub)selfMemberUnsub(); selfMem
 function resetBuilder(){ if(role!=='admin')return; builderPhases=deepCopy(projectDefs()); renderBuilder(); builderNotify(Array.isArray(data.phaseDefinitions)?'โหลดโครงสร้างล่าสุดแล้ว':'Project เดิมกำลังแสดง Legacy Template — กดบันทึกเพื่อแปลงเป็น Dynamic Phase'); }
 function renderBuilder(){
   if(role!=='admin')return;
-  $('phaseBuilder').innerHTML=builderPhases.length?builderPhases.map((p,i)=>`<div class="phase-builder" data-builder-phase="${esc(p.id)}"><div class="phase-builder-head"><div><span class="tag">PHASE ${String(i+1).padStart(2,'0')}</span> <span class="muted">ID: ${esc(p.id)}</span></div><div class="builder-actions"><button type="button" class="ghost compact" data-up="${i}" ${i===0?'disabled':''}>↑</button><button type="button" class="ghost compact" data-down="${i}" ${i===builderPhases.length-1?'disabled':''}>↓</button><button type="button" class="danger compact" data-delete-phase="${i}">ลบ Phase</button></div></div><div class="two"><label>ชื่อ Phase<input data-b-title="${i}" maxlength="160" value="${esc(p.title||'')}"></label><label>Label / Channel<input data-b-label="${i}" maxlength="80" value="${esc(p.label||'')}"></label></div><label>กำหนดส่งงาน<input type="date" data-b-due="${i}" value="${esc(p.dueDate||'')}"></label><label>รายละเอียด<textarea data-b-detail="${i}" rows="3" maxlength="2000">${esc(p.detail||'')}</textarea></label><div class="divider"></div><strong>Checklist</strong><div data-task-list="${i}">${(p.tasks||[]).map((t,j)=>`<div class="task-builder"><input data-b-task="${i}" data-task-index="${j}" maxlength="300" value="${esc(t.label||'')}"><button type="button" class="danger compact" data-delete-task="${i}:${j}">ลบ</button></div>`).join('')}</div><button type="button" class="secondary compact" data-add-task="${i}">+ Checklist</button></div>`).join(''):'<div class="notice" style="margin-top:14px">ยังไม่มี Phase — กด “+ เพิ่ม Phase” เพื่อเริ่มออกแบบ Roadmap</div>';
+  $('phaseBuilder').innerHTML=builderPhases.length?builderPhases.map((p,i)=>`<div class="phase-builder" data-builder-phase="${esc(p.id)}"><div class="phase-builder-head"><div><span class="tag">PHASE ${String(i+1).padStart(2,'0')}</span> <span class="muted">ID: ${esc(p.id)}</span></div><div class="builder-actions"><button type="button" class="ghost compact" data-up="${i}" ${i===0?'disabled':''}>↑</button><button type="button" class="ghost compact" data-down="${i}" ${i===builderPhases.length-1?'disabled':''}>↓</button><button type="button" class="danger compact" data-delete-phase="${i}">ลบ Phase</button></div></div><div class="two"><label>ชื่อ Phase<input data-b-title="${i}" maxlength="160" value="${esc(p.title||'')}"></label><label>Label / Channel<input data-b-label="${i}" maxlength="80" value="${esc(p.label||'')}"></label></div><div class="two"><label>ระยะเวลางาน (วัน)<input type="number" min="1" max="3650" step="1" data-b-duration="${i}" value="${esc(p.durationDays??'')}" placeholder="เช่น 3"></label><label>กำหนดส่งงานของ Phase นี้<input type="date" data-b-due="${i}" value="${esc(p.dueDate||'')}"></label></div><label>รายละเอียด<textarea data-b-detail="${i}" rows="3" maxlength="2000">${esc(p.detail||'')}</textarea></label><div class="divider"></div><strong>Checklist</strong><div data-task-list="${i}">${(p.tasks||[]).map((t,j)=>`<div class="task-builder"><input data-b-task="${i}" data-task-index="${j}" maxlength="300" value="${esc(t.label||'')}"><button type="button" class="danger compact" data-delete-task="${i}:${j}">ลบ</button></div>`).join('')}</div><button type="button" class="secondary compact" data-add-task="${i}">+ Checklist</button></div>`).join(''):'<div class="notice" style="margin-top:14px">ยังไม่มี Phase — กด “+ เพิ่ม Phase” เพื่อเริ่มออกแบบ Roadmap</div>';
   document.querySelectorAll('[data-b-title]').forEach(x=>x.addEventListener('input',()=>builderPhases[+x.dataset.bTitle].title=x.value));
   document.querySelectorAll('[data-b-label]').forEach(x=>x.addEventListener('input',()=>builderPhases[+x.dataset.bLabel].label=x.value));
+  document.querySelectorAll('[data-b-duration]').forEach(x=>x.addEventListener('change',()=>builderPhases[+x.dataset.bDuration].durationDays=x.value));
   document.querySelectorAll('[data-b-due]').forEach(x=>x.addEventListener('change',()=>builderPhases[+x.dataset.bDue].dueDate=x.value));
   document.querySelectorAll('[data-b-detail]').forEach(x=>x.addEventListener('input',()=>builderPhases[+x.dataset.bDetail].detail=x.value));
   document.querySelectorAll('[data-b-task]').forEach(x=>x.addEventListener('input',()=>builderPhases[+x.dataset.bTask].tasks[+x.dataset.taskIndex].label=x.value));
@@ -177,7 +195,7 @@ function renderBuilder(){
   document.querySelectorAll('[data-up]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.up;[builderPhases[i-1],builderPhases[i]]=[builderPhases[i],builderPhases[i-1]];renderBuilder();}));
   document.querySelectorAll('[data-down]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.down;[builderPhases[i+1],builderPhases[i]]=[builderPhases[i],builderPhases[i+1]];renderBuilder();}));
 }
-function normalizedBuilder(){ return builderPhases.map((p,i)=>({id:p.id||uid('phase'),title:String(p.title||'').trim()||`Phase ${i+1}`,label:String(p.label||'').trim(),detail:String(p.detail||'').trim(),dueDate:/^\d{4}-\d{2}-\d{2}$/.test(p.dueDate||'')?p.dueDate:'',assignee:String(p.assignee||'').trim(),assigneeEmail:String(p.assigneeEmail||'').trim(),reviewerUid:String(p.reviewerUid||''),reviewerEmail:String(p.reviewerEmail||''),tasks:(p.tasks||[]).map(t=>({id:t.id||uid('task'),label:String(t.label||'').trim()})).filter(t=>t.label)})); }
+function normalizedBuilder(){ return builderPhases.map((p,i)=>({id:p.id||uid('phase'),title:String(p.title||'').trim()||`Phase ${i+1}`,label:String(p.label||'').trim(),detail:String(p.detail||'').trim(),dueDate:/^\d{4}-\d{2}-\d{2}$/.test(p.dueDate||'')?p.dueDate:'',durationDays:(Number.isInteger(Number(p.durationDays))&&Number(p.durationDays)>=1&&Number(p.durationDays)<=3650&&p.durationDays!==''&&p.durationDays!=null)?Number(p.durationDays):null,assignee:String(p.assignee||'').trim(),assigneeEmail:String(p.assigneeEmail||'').trim(),reviewerUid:String(p.reviewerUid||''),reviewerEmail:String(p.reviewerEmail||''),tasks:(p.tasks||[]).map(t=>({id:t.id||uid('task'),label:String(t.label||'').trim()})).filter(t=>t.label)})); }
 function reconcileProgress(defs){ const old=data.phases||{}, next={}; defs.forEach((d,i)=>{const prev=old[d.id]||old[String(i)]||{status:'todo',tasks:{}};const tasks={};(d.tasks||[]).forEach((t,j)=>{tasks[t.id]=Boolean(prev.tasks?.[t.id]??prev.tasks?.[String(j)]);});next[d.id]={...prev,status:prev.status||'todo',tasks};});return next; }
 
 function subscribeMembers(id){ if(role!=='admin')return;if(membersUnsub)membersUnsub();const q=query(collection(db,'members'),where('projects','array-contains',id));membersUnsub=onSnapshot(q,snap=>{const rows=[];snap.forEach(d=>{const m=d.data();if(m.role!=='admin')rows.push({uid:d.id,...m});});rows.sort((a,b)=>String(a.email||'').localeCompare(String(b.email||'')));renderMembers(rows);},e=>adminNotify('โหลดรายชื่อลูกค้าไม่ได้: '+e.message,true)); }
