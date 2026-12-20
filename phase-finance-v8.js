@@ -18,7 +18,7 @@ let auth,db,user=null,member=null,selected=null,project=null,finances={},reviews
 let stopProject=null,stopFinances=null,stopReviews=null,stopMember=null;
 
 function roleAdmin(){return member?.role==='admin' && member?.active!==false;}
-function canSeeFinance(){return roleAdmin() || (!!member && member.active!==false && project?.showFinancesToClients===true);}
+function canSeeFinance(){return roleAdmin() || (!!member && member.active!==false && project?.showFinancesToClients===true && project?.status!=='archived');}
 function defs(){return Array.isArray(project?.phaseDefinitions)?project.phaseDefinitions:[];}
 function reviewStatus(r){return r?.reviewedByRole==='admin'?r.status:'pending';}
 function adminMount(){
@@ -99,10 +99,33 @@ function renderAdmin(){
   mount.querySelectorAll('[data-fin-save]').forEach(btn=>btn.onclick=()=>saveFinance(btn.dataset.finSave,btn));
   mount.querySelectorAll('[data-fin-save-approval]').forEach(btn=>btn.onclick=()=>saveApproval(btn.dataset.finSaveApproval,btn));
 }
+function clientPaymentStatus(fin){
+  return fin&&['unpaid','partial','paid'].includes(fin.paymentStatus)&&typeof fin.amount==='number'&&Number.isFinite(fin.amount)&&fin.amount>=0
+    ?fin:null;
+}
+function renderInlineClientPayments(){
+  if(roleAdmin())return;
+  document.querySelectorAll('[data-client-payment-badge]').forEach(el=>el.remove());
+  if(!canSeeFinance())return;
+  document.querySelectorAll('[data-roadmap-phase-id]').forEach(card=>{
+    const fin=clientPaymentStatus(finances[card.dataset.roadmapPhaseId]);
+    if(!fin)return;
+    const row=document.createElement('div');
+    row.setAttribute('data-client-payment-badge','');
+    row.className='row';
+    row.style.cssText='border-top:1px solid #e3e9f0;margin-top:14px;padding-top:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap';
+    const left=document.createElement('div');
+    const label=document.createElement('strong');label.textContent='การชำระเงิน';
+    const amount=document.createElement('div');amount.className='muted';amount.textContent='ยอดเงิน '+thaiMoney(fin.amount);
+    left.append(label,amount);
+    const status=document.createElement('span');status.className='status-pill';status.textContent=paymentText(fin.paymentStatus);
+    row.append(left,status);card.append(row);
+  });
+}
 function renderClient(){
   const mount=clientMount();
   if(mode==='client'){
-    const tab=$('financeClientTab');const section=$('client-view-finance');
+    const tab=$('financeClientTab'),section=$('client-view-finance');
     if(tab)tab.classList.toggle('hidden',!canSeeFinance());
     if(section){section.classList.toggle('hidden',!canSeeFinance());if(!canSeeFinance())section.classList.remove('active');}
     if(!canSeeFinance()&&document.querySelector('[data-client-view="finance"]')?.classList.contains('active')){
@@ -112,17 +135,16 @@ function renderClient(){
   if(mode==='legacy'){
     const section=$('legacyClientFinance');if(section)section.classList.toggle('hidden',!canSeeFinance());
   }
+  renderInlineClientPayments();
   if(!canSeeFinance()){if(mount)mount.innerHTML='';return;}
   if(!mount)return;
-  const rows=defs();
-  mount.innerHTML=rows.length?rows.map((phase,i)=>{
-    const fin=finances[phase.id];
-    return '<div class="soft-card" style="margin-bottom:12px">'+
-      '<div class="row"><strong>PHASE '+String(i+1).padStart(2,'0')+' · '+esc(phase.title||'')+'</strong><span class="tag">'+esc(paymentText(fin?.paymentStatus))+'</span></div>'+
-      '<div class="grid2" style="margin-top:10px"><div><div class="muted">ค่าใช้จ่าย</div><strong>'+thaiMoney(fin?.amount||0)+'</strong></div><div><div class="muted">ชำระแล้ว</div><strong>'+thaiMoney(fin?.paidAmount||0)+'</strong></div></div>'+
-      '<div class="muted" style="margin-top:10px">คงเหลือ '+thaiMoney(Math.max(0,(fin?.amount||0)-(fin?.paidAmount||0)))+'</div>'+
-      (fin?.paymentNote?'<p class="muted">'+esc(fin.paymentNote)+'</p>':'')+'</div>';
-  }).join(''):'<div class="muted">ยังไม่มี Phase</div>';
+  const rows=defs().map((phase,i)=>({phase,i,fin:clientPaymentStatus(finances[phase.id])})).filter(x=>x.fin);
+  mount.innerHTML=rows.length?rows.map(({phase,i,fin})=>
+    '<div class="soft-card" style="margin-bottom:12px">'+
+      '<div class="row"><strong>PHASE '+String(i+1).padStart(2,'0')+' · '+esc(phase.title||'')+'</strong><span class="status-pill">'+esc(paymentText(fin.paymentStatus))+'</span></div>'+
+      '<div style="margin-top:12px"><span class="muted">ยอดเงิน</span><div style="font-size:21px;font-weight:750">'+thaiMoney(fin.amount)+'</div></div>'+
+      '</div>'
+  ).join(''):'<div class="muted">ยังไม่มีการบันทึกยอดเงินและสถานะชำระเงินใน Project นี้</div>';
 }
 async function saveFinance(id,btn){
   if(!roleAdmin()||!selected||!defs().some(p=>p.id===id))return;
@@ -211,6 +233,7 @@ function projectFromUI(){return $('project')?.value||new URLSearchParams(locatio
 if(config?.apiKey&&config?.projectId){
   const app=getApps().find(x=>x.options.projectId===config.projectId)||initializeApp(config);
   auth=getAuth(app);db=getFirestore(app);
+  window.addEventListener('deepdesign:roadmap-rendered',renderInlineClientPayments);
   window.addEventListener('deepdesign:project-selected',event=>subscribe(event.detail?.projectId));
   $('project')?.addEventListener('change',event=>subscribe(event.target.value));
   onAuthStateChanged(auth,u=>{
