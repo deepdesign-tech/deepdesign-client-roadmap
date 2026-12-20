@@ -120,7 +120,20 @@ function resetSession(){if(projectUnsub){projectUnsub();projectUnsub=null;}if(me
 
 if(!cfg?.apiKey||!cfg?.projectId){show('setup',true);}else{
   const app=initializeApp(cfg);auth=getAuth(app);db=getFirestore(app);
-  $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').textContent='';try{await signInWithEmailAndPassword(auth,$('email').value,$('password').value);}catch(err){$('loginError').textContent='เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน';}});
+  $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('loginError').className='error';$('loginError').textContent='';try{await signInWithEmailAndPassword(auth,$('email').value,$('password').value);}catch(err){$('loginError').textContent='เข้าสู่ระบบไม่สำเร็จ กรุณาตรวจสอบอีเมลและรหัสผ่าน';}});
+  $('forgotPassword').onclick=async()=>{
+    const email=$('email').value.trim();
+    $('loginError').textContent='';
+    if(!email){$('loginError').className='error';$('loginError').textContent='กรุณากรอกอีเมลก่อน แล้วกด “ลืมรหัสผ่าน?”';return;}
+    try{
+      await sendPasswordResetEmail(auth,email);
+      $('loginError').className='ok';
+      $('loginError').textContent='ส่งลิงก์ตั้งรหัสผ่านใหม่ไปที่ '+email+' แล้ว กรุณาตรวจ Inbox และ Spam';
+    }catch(e){
+      $('loginError').className='error';
+      $('loginError').textContent='ส่งอีเมลรีเซ็ตรหัสผ่านไม่สำเร็จ กรุณาตรวจสอบอีเมลอีกครั้ง';
+    }
+  };
   $('logout').onclick=()=>signOut(auth); $('project').addEventListener('change',e=>subscribeProject(e.target.value)); $('saveNotes').onclick=()=>writeProject({notes:$('notes').value});
   $('newProjectName').addEventListener('input',()=>{if(!projectIdManuallyEdited)$('newProjectId').value=slugify($('newProjectName').value);}); $('newProjectId').addEventListener('input',()=>{projectIdManuallyEdited=true;$('newProjectId').value=cleanProjectId($('newProjectId').value);});
   $('projectCreateForm').addEventListener('submit',async e=>{e.preventDefault();const name=$('newProjectName').value.trim(),id=cleanProjectId($('newProjectId').value),mode=$('newProjectTemplate').value;if(!name||!id)return projectNotify('กรุณากรอกชื่อและ Project ID',true);try{if((await getDoc(doc(db,'projects',id))).exists())throw new Error('Project ID นี้มีอยู่แล้ว');let defs=[];if(mode==='marketing')defs=deepCopy(legacyTemplate);if(mode==='current')defs=deepCopy(projectDefs());await setDoc(doc(db,'projects',id),{name,status:'active',phaseDefinitions:defs,phaseSchemaVersion:2,phases:{},kpi:{},notes:'',createdAt:serverTimestamp(),createdBy:currentUser.uid,updatedAt:serverTimestamp()});pendingProjectSelect=id;projectNotify('สร้าง Project สำเร็จ กำลังเปิด Project ใหม่');$('projectCreateForm').reset();$('newProjectTemplate').value='blank';projectIdManuallyEdited=false;}catch(err){projectNotify('สร้าง Project ไม่สำเร็จ: '+err.message,true);}});
