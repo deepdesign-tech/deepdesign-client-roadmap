@@ -249,9 +249,15 @@ async function deleteProjectPermanently(){
     for(let start=0;start<memberDocs.length;start+=400){const batch=writeBatch(db);memberDocs.slice(start,start+400).forEach(m=>batch.update(m.ref,{projects:arrayRemove(targetId),updatedAt:serverTimestamp()}));await batch.commit();}
     const financeDocs=await getDocs(collection(db,'projects',targetId,'phaseFinances'));
     const reviews=await getDocs(collection(db,'projects',targetId,'phaseReviews'));
+    const publicShare=await getDoc(doc(db,'projectShares',targetId));
     const batch=writeBatch(db);
     reviews.docs.forEach(r=>batch.delete(r.ref));
     financeDocs.docs.forEach(r=>batch.delete(r.ref));
+    if(publicShare.exists()){
+      const token=publicShare.data().token;
+      if(typeof token==='string'&&token.length>20)batch.delete(doc(db,'publicRoadmaps',token));
+      batch.delete(publicShare.ref);
+    }
     batch.delete(doc(db,'projects',targetId));
     await batch.commit();
     if(projectUnsub){projectUnsub();projectUnsub=null;}if(membersUnsub){membersUnsub();membersUnsub=null;}if(reviewsUnsub){reviewsUnsub();reviewsUnsub=null;}
