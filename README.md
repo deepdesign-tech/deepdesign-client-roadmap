@@ -12,8 +12,8 @@ DeepDesign Client Marketing Roadmap Dashboard
 
 1. In **Clients & Access**, grant a client email Viewer or Editor access to the Project.
 2. In **Roadmap Builder**, set each Phase's **assignee**, optional assignee email, and **client reviewer email** (select the user who already has access). Set the planned delivery date if needed.
-3. Save Roadmap. Admin creates or updates `projects/{projectId}/phaseReviews/{phaseId}` for the assigned reviewer. Assignments and review records are separate from internal phase progress.
-4. The assigned client logs in to the Client Portal, checks the **client acceptance checklist** for the Phase, then chooses **Approve Phase** or **Request changes** (with a comment). Other Project members can read the status but cannot approve for them.
+3. Save Roadmap. Admin creates or updates `projects/{projectId}/phaseReviews/{phaseId}` in **draft** status. When the work is ready, open the Project's **Progress** tab and select **Send to client for review** on that Phase. Assignments and review records remain separate from internal progress.
+4. After Admin sends the Phase for review, the assigned client logs in to the Client Portal, checks the **client acceptance checklist**, then chooses **Approve Phase** or **Request changes** (with a comment). Other Project members can read the status but cannot approve for them.
 5. If changes are requested, DeepDesign revises the work and Admin uses **Send for review again** in the Project progress tab to reset the acceptance checklist. A previously approved Phase can likewise be reopened for review by Admin.
 6. Client approval is intentionally separate from DeepDesign's internal Phase status. Admin/Editor still manages production checklist and status; customer approval does not silently change internal progress.
 
