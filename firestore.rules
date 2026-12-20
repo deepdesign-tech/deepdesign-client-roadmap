@@ -163,6 +163,48 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Link-only Viewer configuration. Not readable by clients or the public.
+    // Public link tokens are generated with browser crypto (256-bit entropy).
+    match /projectShares/{projectId} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    // Public projection of a Project. Contains only sanitized Roadmap fields:
+    // no finance, client emails, internal notes, or administrative access records.
+    // A secret document ID is required; collection listing is always forbidden.
+    match /publicRoadmaps/{token} {
+      allow get: if resource.data.enabled == true
+        && resource.data.projectId is string
+        && exists(/databases/$(database)/documents/projectShares/$(resource.data.projectId))
+        && get(/databases/$(database)/documents/projectShares/$(resource.data.projectId)).data.enabled == true
+        && get(/databases/$(database)/documents/projectShares/$(resource.data.projectId)).data.token == token;
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasAll([
+          'projectId', 'enabled', 'name', 'status', 'phaseDefinitions',
+          'phases', 'reviews', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'projectId', 'enabled', 'name', 'status', 'phaseDefinitions',
+          'phases', 'reviews', 'updatedAt'
+        ])
+        && request.resource.data.projectId is string
+        && request.resource.data.projectId.size() > 0
+        && request.resource.data.projectId.size() <= 120
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 200
+        && request.resource.data.enabled is bool
+        && request.resource.data.status in ['active','paused','completed','archived']
+        && request.resource.data.phaseDefinitions is list
+        && request.resource.data.phaseDefinitions.size() <= 30
+        && request.resource.data.phases is map
+        && request.resource.data.reviews is map
+        && request.resource.data.updatedAt == request.time
+        && (!exists(/databases/$(database)/documents/publicRoadmaps/$(token))
+          || request.resource.data.projectId == resource.data.projectId);
+      allow delete: if isAdmin();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
