@@ -1,7 +1,7 @@
 import { getApps, initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
-  getFirestore, doc, getDoc, collection, onSnapshot, setDoc, serverTimestamp
+  getFirestore, doc, collection, onSnapshot, setDoc, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 // Dedicated finance collection: never put billing data in /projects/{id}.
@@ -15,7 +15,7 @@ const thaiMoney=n=>new Intl.NumberFormat('th-TH',{style:'currency',currency:'THB
 const reviewText=s=>({pending:'รอตรวจงาน',draft:'รอตรวจงาน',approved:'Approved',changes_requested:'ต้องแก้ไข'})[s]||'รอตรวจงาน';
 const paymentText=s=>({unpaid:'ยังไม่ชำระ',partial:'ชำระบางส่วน',paid:'ชำระแล้ว'})[s]||'ยังไม่ชำระ';
 let auth,db,user=null,member=null,selected=null,project=null,finances={},reviews={};
-let stopProject=null,stopFinances=null,stopReviews=null;
+let stopProject=null,stopFinances=null,stopReviews=null,stopMember=null;
 
 function roleAdmin(){return member?.role==='admin' && member?.active!==false;}
 function canSeeFinance(){return roleAdmin() || (!!member && member.active!==false && project?.showFinancesToClients===true);}
@@ -133,7 +133,11 @@ async function saveFinance(id,btn){
   if(!Number.isFinite(amount)||amount<0||amount>1e12||!Number.isFinite(paidAmount)||paidAmount<0||paidAmount>amount){
     return message('ตรวจสอบจำนวนเงิน: ชำระแล้วต้องไม่เกินค่าใช้จ่าย และห้ามติดลบ',true);
   }
-  if(paymentStatus==='paid'&&amount>0&&paidAmount===0){paidAmount=amount;}
+  if(paymentStatus==='paid')paidAmount=amount;
+  if(paymentStatus==='unpaid')paidAmount=0;
+  if(paymentStatus==='partial'&&(amount<=0||paidAmount<=0||paidAmount>=amount)){
+    return message('สถานะชำระบางส่วน ต้องกรอกจำนวนที่ชำระมากกว่า 0 และน้อยกว่ายอดค่าใช้จ่าย',true);
+  }
   btn.disabled=true;
   try{
     await setDoc(doc(db,'projects',selected,'phaseFinances',id),{
@@ -208,15 +212,21 @@ if(config?.apiKey&&config?.projectId){
   auth=getAuth(app);db=getFirestore(app);
   window.addEventListener('deepdesign:project-selected',event=>subscribe(event.detail?.projectId));
   $('project')?.addEventListener('change',event=>subscribe(event.target.value));
-  onAuthStateChanged(auth,async u=>{
+  onAuthStateChanged(auth,u=>{
     user=u;
+    if(stopMember){stopMember();stopMember=null;}
     if(!u){stop();selected=null;member=null;return;}
-    try{
-      const snap=await getDoc(doc(db,'members',u.uid));
+    stopMember=onSnapshot(doc(db,'members',u.uid),snap=>{
       member=snap.exists()?snap.data():null;
-      if(!member||member.active===false)return;
+      if(!member||member.active===false){
+        stop();selected=null;
+        if($('financeClientTab'))$('financeClientTab').classList.add('hidden');
+        if($('client-view-finance'))$('client-view-finance').classList.add('hidden');
+        if($('legacyClientFinance'))$('legacyClientFinance').classList.add('hidden');
+        return;
+      }
       const current=projectFromUI();
       if(current)subscribe(current);
-    }catch(e){message('ตรวจสอบสิทธิ์ไม่ได้: '+e.message,true);}
+    },e=>message('ตรวจสอบสิทธิ์ไม่ได้: '+e.message,true));
   });
 }
