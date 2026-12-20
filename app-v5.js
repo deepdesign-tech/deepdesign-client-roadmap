@@ -26,7 +26,8 @@ const legacyTemplate = [
 ];
 
 let auth, db, currentUser, role, memberData={}, projectId=null, data={};
-let projectUnsub, membersUnsub, projectsUnsub, selfMemberUnsub;
+let projectUnsub, membersUnsub, projectsUnsub, selfMemberUnsub, reviewsUnsub;
+let phaseReviews={};
 let projectCatalog=[], pendingProjectSelect=null, projectIdManuallyEdited=false, builderPhases=[];
 
 function deepCopy(v){ return JSON.parse(JSON.stringify(v)); }
@@ -41,6 +42,19 @@ function cleanProjectId(s){ return String(s||'').trim().toLowerCase().replace(/[
 function projectDefs(){ return Array.isArray(data.phaseDefinitions) ? data.phaseDefinitions : legacyTemplate; }
 function phaseProgress(def,index){ const p=data.phases||{}; return p[def.id] || p[String(index)] || {status:'todo',tasks:{}}; }
 function dateText(iso){if(!/^\d{4}-\d{2}-\d{2}$/.test(iso||''))return 'ยังไม่ระบุ';const [y,m,d]=iso.split('-');return d+'/'+m+'/'+(Number(y)+543);}
+function reviewStatusText(s){return ({pending:'รอตรวจรับ',approved:'Approved',changes_requested:'ขอแก้ไข'})[s]||'ยังไม่กำหนดผู้ตรวจ';}
+function reviewPanel(d){
+  const r=phaseReviews[d.id],tasks=Array.isArray(d.tasks)?d.tasks:[];
+  const can=!!r&&r.reviewerUid===currentUser?.uid&&role!=='admin'&&(data.status||'active')==='active'&&r.status==='pending';
+  const all=tasks.every(t=>r?.checks?.[t.id]===true);
+  const checks=r?'<div class="tasks"><strong>Checklist ตรวจรับลูกค้า</strong>'+
+    tasks.map(t=>'<label><input type="checkbox" data-review-check="'+esc(d.id)+'" data-review-task="'+esc(t.id)+'" '+(r.checks?.[t.id]?'checked':'')+' '+(!can?'disabled':'')+'> '+esc(t.label)+'</label>').join('')+'</div>':'';
+  const actions=can?'<div class="builder-actions" style="margin:10px 0"><button type="button" data-review-approve="'+esc(d.id)+'" '+(!all?'disabled':'')+'>Approve Phase</button><button type="button" class="danger" data-review-changes="'+esc(d.id)+'">ขอแก้ไขงาน</button></div><label>ความเห็น<input data-review-feedback="'+esc(d.id)+'" maxlength="3000" placeholder="เหตุผลที่ขอแก้ไข"></label>':'';
+  return '<div class="notice" style="margin-top:14px"><div class="row"><strong>การตรวจรับงานโดยลูกค้า</strong><span class="tag">'+esc(reviewStatusText(r?.status))+'</span></div>'+
+    '<p class="muted">ผู้รับผิดชอบ: '+esc(d.assignee||'ยังไม่กำหนด')+(d.assigneeEmail?' · '+esc(d.assigneeEmail):'')+'</p>'+
+    '<p class="muted">อีเมลผู้ตรวจ: '+esc(r?.reviewerEmail||d.reviewerEmail||'ยังไม่กำหนด')+'</p>'+checks+
+    (r?.feedback?'<p><strong>ความเห็น:</strong> '+esc(r.feedback)+'</p>':'')+actions+'</div>';
+}
 function phaseDateControls(d,i,pr){
   const active=!['completed','archived'].includes(data.status||'active');
   const due=role==='admin'&&active
@@ -61,7 +75,7 @@ function renderRoadmap(){
     const pr=phaseProgress(d,i), st=pr.status||'todo';
     if(st==='done')done++; if(st==='doing')doing++;
     const tasks=Array.isArray(d.tasks)?d.tasks:[]; totalTasks+=tasks.length; tasks.forEach((t,j)=>{if(pr.tasks?.[t.id] ?? pr.tasks?.[String(j)])checkedTasks++;});
-    return `<article class="card"><div class="row"><span class="tag">PHASE ${String(i+1).padStart(2,'0')}</span><span class="muted">${esc(d.label||'')}</span></div><h3 style="margin-top:14px">${esc(d.title||'Untitled Phase')}</h3>${d.detail?`<p>${esc(d.detail)}</p>`:''}${phaseDateControls(d,i,pr)}<div class="tasks">${tasks.length?tasks.map((t,j)=>`<label><input type="checkbox" data-phase-id="${esc(d.id)}" data-phase-index="${i}" data-task-id="${esc(t.id)}" data-task-index="${j}" ${(pr.tasks?.[t.id] ?? pr.tasks?.[String(j)])?'checked':''} ${!writable()?'disabled':''}> ${esc(t.label)}</label>`).join(''):'<div class="muted">ไม่มี Checklist</div>'}</div><label>สถานะ<select data-status-phase="${esc(d.id)}" data-phase-index="${i}" ${!writable()?'disabled':''}><option value="todo" ${st==='todo'?'selected':''}>ยังไม่เริ่ม</option><option value="doing" ${st==='doing'?'selected':''}>กำลังดำเนินการ</option><option value="review" ${st==='review'?'selected':''}>รอตรวจสอบ</option><option value="done" ${st==='done'?'selected':''}>เสร็จสิ้น</option></select></label></article>`;
+    return `<article class="card"><div class="row"><span class="tag">PHASE ${String(i+1).padStart(2,'0')}</span><span class="muted">${esc(d.label||'')}</span></div><h3 style="margin-top:14px">${esc(d.title||'Untitled Phase')}</h3>${d.detail?`<p>${esc(d.detail)}</p>`:''}${phaseDateControls(d,i,pr)}<div class="tasks">${tasks.length?tasks.map((t,j)=>`<label><input type="checkbox" data-phase-id="${esc(d.id)}" data-phase-index="${i}" data-task-id="${esc(t.id)}" data-task-index="${j}" ${(pr.tasks?.[t.id] ?? pr.tasks?.[String(j)])?'checked':''} ${!writable()?'disabled':''}> ${esc(t.label)}</label>`).join(''):'<div class="muted">ไม่มี Checklist</div>'}</div><label>สถานะ<select data-status-phase="${esc(d.id)}" data-phase-index="${i}" ${!writable()?'disabled':''}><option value="todo" ${st==='todo'?'selected':''}>ยังไม่เริ่ม</option><option value="doing" ${st==='doing'?'selected':''}>กำลังดำเนินการ</option><option value="review" ${st==='review'?'selected':''}>รอตรวจสอบ</option><option value="done" ${st==='done'?'selected':''}>เสร็จสิ้น</option></select></label>${reviewPanel(d)}</article>`;
   }).join('');
   const total=defs.length, percent=total?Math.round(done/total*100):0;
   $('done').textContent=`${done}/${total}`; $('percent').textContent=`${percent}%`; $('fill').style.width=`${percent}%`; $('taskMetric').textContent=`${checkedTasks}/${totalTasks}`; $('doingMetric').textContent=doing; $('statusMetric').textContent=statusText(data.status||'active');
@@ -122,7 +136,7 @@ function renderBuilder(){
   document.querySelectorAll('[data-up]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.up;[builderPhases[i-1],builderPhases[i]]=[builderPhases[i],builderPhases[i-1]];renderBuilder();}));
   document.querySelectorAll('[data-down]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.down;[builderPhases[i+1],builderPhases[i]]=[builderPhases[i],builderPhases[i+1]];renderBuilder();}));
 }
-function normalizedBuilder(){ return builderPhases.map((p,i)=>({id:p.id||uid('phase'),title:String(p.title||'').trim()||`Phase ${i+1}`,label:String(p.label||'').trim(),detail:String(p.detail||'').trim(),dueDate:/^\d{4}-\d{2}-\d{2}$/.test(p.dueDate||'')?p.dueDate:'',tasks:(p.tasks||[]).map(t=>({id:t.id||uid('task'),label:String(t.label||'').trim()})).filter(t=>t.label)})); }
+function normalizedBuilder(){ return builderPhases.map((p,i)=>({id:p.id||uid('phase'),title:String(p.title||'').trim()||`Phase ${i+1}`,label:String(p.label||'').trim(),detail:String(p.detail||'').trim(),dueDate:/^\d{4}-\d{2}-\d{2}$/.test(p.dueDate||'')?p.dueDate:'',assignee:String(p.assignee||'').trim(),assigneeEmail:String(p.assigneeEmail||'').trim(),reviewerUid:String(p.reviewerUid||''),reviewerEmail:String(p.reviewerEmail||''),tasks:(p.tasks||[]).map(t=>({id:t.id||uid('task'),label:String(t.label||'').trim()})).filter(t=>t.label)})); }
 function reconcileProgress(defs){ const old=data.phases||{}, next={}; defs.forEach((d,i)=>{const prev=old[d.id]||old[String(i)]||{status:'todo',tasks:{}};const tasks={};(d.tasks||[]).forEach((t,j)=>{tasks[t.id]=Boolean(prev.tasks?.[t.id]??prev.tasks?.[String(j)]);});next[d.id]={...prev,status:prev.status||'todo',tasks};});return next; }
 
 function subscribeMembers(id){ if(role!=='admin')return;if(membersUnsub)membersUnsub();const q=query(collection(db,'members'),where('projects','array-contains',id));membersUnsub=onSnapshot(q,snap=>{const rows=[];snap.forEach(d=>{const m=d.data();if(m.role!=='admin')rows.push({uid:d.id,...m});});rows.sort((a,b)=>String(a.email||'').localeCompare(String(b.email||'')));renderMembers(rows);},e=>adminNotify('โหลดรายชื่อลูกค้าไม่ได้: '+e.message,true)); }
