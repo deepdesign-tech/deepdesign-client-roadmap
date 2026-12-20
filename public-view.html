@@ -25,9 +25,13 @@ p{line-height:1.7;margin:12px 0}.details{display:grid;grid-template-columns:repe
 .mark.checked{background:#d9f7e6;color:#097a4c}
 .status{display:inline-block;padding:5px 10px;border-radius:999px;background:#edf3fa;font-size:12px;font-weight:700;color:#3d5d86}
 .approved{color:#087347;background:#ddf7e9}.ongoing{color:#1858a5;background:#e3f0ff}.needsfix{color:#9c5716;background:#fff0d7}
+.payment-paid{color:#087347;background:#ddf7e9}
+.payment-partial{color:#9c5716;background:#fff0d7}
+.payment-unpaid{color:#5d677b;background:#edf0f5}
+.payment-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:15px}
 footer{text-align:center;font-size:12px;color:#789;margin:28px auto}
 .hidden{display:none!important}#error{border-color:#f3c2c9;color:#a02c38}
-@media(max-width:750px){.phases{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.card{padding:17px}.details{grid-template-columns:1fr}}
+@media(max-width:750px){.phases{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.payment-metrics{grid-template-columns:1fr}.card{padding:17px}.details{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -50,12 +54,13 @@ footer{text-align:center;font-size:12px;color:#789;margin:28px auto}
    <div class="card"><div class="muted">Checklist</div><div class="metric-value" id="taskProgress">0/0</div></div>
    <div class="card"><div class="muted">กำลังดำเนินการ</div><div class="metric-value" id="phaseDoing">0</div></div>
  </div>
+ <section id="paymentSummary" class="card hidden" aria-live="polite"></section>
  <h2>Roadmap & Checklist</h2>
  <div id="phases" class="phases" aria-live="polite"></div>
 </div>
-<footer>ข้อมูลนี้เป็นสำเนาสำหรับแชร์จาก DeepDesign · ไม่แสดงค่าใช้จ่ายหรือข้อมูลหลังบ้าน · ผู้ถือ URL สามารถดูได้</footer>
+<footer>ข้อมูลนี้เป็นสำเนาสำหรับแชร์จาก DeepDesign · สถานะชำระเงินจะแสดงเฉพาะ Project ที่อนุญาต (ไม่แสดงยอดเงิน) · ผู้ถือ URL สามารถดูได้</footer>
 </main>
 <script src="./firebase-config.js?v=20261017-exact"></script>
-<script type="module" src="./public-view.js?v=20261220-phase-work-status-1"></script>
+<script type="module" src="./public-view.js?v=20261220-payment-status-1"></script>
 </body>
 </html>
