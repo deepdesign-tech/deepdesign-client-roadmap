@@ -134,6 +134,8 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/projects/$(projectId))
         && get(/databases/$(database)/documents/projects/$(projectId))
              .data.get('showFinancesToClients', false) == true
+        && get(/databases/$(database)/documents/projects/$(projectId))
+             .data.get('status', 'active') != 'archived'
       );
 
       allow create, update: if isAdmin()
