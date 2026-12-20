@@ -39,7 +39,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'name', 'phases', 'phaseDefinitions', 'phaseSchemaVersion',
           'kpi', 'notes', 'status', 'createdAt', 'createdBy', 'updatedAt',
-          'closedAt', 'closedBy', 'reopenedAt'
+          'closedAt', 'closedBy', 'reopenedAt', 'showFinancesToClients'
         ])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
@@ -48,6 +48,7 @@ service cloud.firestore {
         && request.resource.data.kpi is map
         && request.resource.data.notes is string
         && request.resource.data.notes.size() <= 10000
+        && request.resource.data.get('showFinancesToClients', false) is bool
         && (!request.resource.data.keys().hasAny(['phaseDefinitions'])
           || (request.resource.data.phaseDefinitions is list
             && request.resource.data.phaseDefinitions.size() <= 30))
@@ -118,46 +119,46 @@ service cloud.firestore {
     }
 
 
-    // Client sign-off records are separate from internal production progress.
-    // Admin creates a review assignment with the selected client's Auth UID.
+    // Approvals are exclusively controlled by DeepDesign Admin.
+    // Clients can see status, but never change a review or approve a phase.
     match /projects/{projectId}/phaseReviews/{phaseId} {
       allow get, list: if isAdmin() || assigned(projectId);
-      allow create, delete: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
 
-      allow update: if isAdmin()
-        || (
-          assigned(projectId)
-          && resource.data.reviewerUid == request.auth.uid
-          && get(/databases/$(database)/documents/projects/$(projectId)).data.get('status', 'active') == 'active'
-          && resource.data.status == 'pending'
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'checks', 'status', 'feedback', 'reviewedAt', 'reviewedBy', 'updatedAt'
-          ])
-          && request.resource.data.reviewerUid == resource.data.reviewerUid
-          && request.resource.data.reviewerEmail == resource.data.reviewerEmail
-          && request.resource.data.phaseId == resource.data.phaseId
-          && request.resource.data.checks is map
-          && request.resource.data.checks.size() <= 100
-          && request.resource.data.checks.keys().hasOnly(resource.data.checks.keys())
-          && request.resource.data.checks.keys().hasAll(resource.data.checks.keys())
-          && request.resource.data.status in ['pending', 'approved', 'changes_requested']
-          && request.resource.data.feedback is string
-          && request.resource.data.feedback.size() <= 3000
-          && request.resource.data.reviewedBy == request.auth.uid
-          && request.resource.data.updatedAt == request.time
-          && (
-            request.resource.data.status == 'pending'
-            || request.resource.data.reviewedAt == request.time
-          )
-          && (
-            request.resource.data.status != 'approved'
-            || request.resource.data.checks.values().hasOnly([true])
-          )
-          && (
-            request.resource.data.status != 'changes_requested'
-            || request.resource.data.feedback.size() > 0
-          )
-        );
+    // Finance is intentionally kept OUT of the readable project document.
+    // A project-level switch grants/revokes client read access in Security Rules.
+    match /projects/{projectId}/phaseFinances/{phaseId} {
+      allow get, list: if isAdmin() || (
+        assigned(projectId)
+        && exists(/databases/$(database)/documents/projects/$(projectId))
+        && get(/databases/$(database)/documents/projects/$(projectId))
+             .data.get('showFinancesToClients', false) == true
+      );
+
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasAll([
+          'phaseId','amount','paidAmount','currency','paymentStatus','paymentNote',
+          'updatedAt','updatedBy'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'phaseId','amount','paidAmount','currency','paymentStatus','paymentNote',
+          'updatedAt','updatedBy'
+        ])
+        && request.resource.data.phaseId == phaseId
+        && request.resource.data.amount is number
+        && request.resource.data.amount >= 0
+        && request.resource.data.amount <= 1000000000000
+        && request.resource.data.paidAmount is number
+        && request.resource.data.paidAmount >= 0
+        && request.resource.data.paidAmount <= request.resource.data.amount
+        && request.resource.data.currency == 'THB'
+        && request.resource.data.paymentStatus in ['unpaid','partial','paid']
+        && request.resource.data.paymentNote is string
+        && request.resource.data.paymentNote.size() <= 1000
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if isAdmin();
     }
 
     match /{document=**} {
