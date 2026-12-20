@@ -211,11 +211,12 @@ if(!cfg?.apiKey||!cfg?.projectId){show('setup',true);}else{
     if(defs.length>30)return builderNotify('กำหนดได้สูงสุด 30 Phase',true);
     try{
       const ids=new Set(defs.map(p=>p.id));
-      const [fin,review]=await Promise.all([
+      const [fin,summaries,review]=await Promise.all([
         getDocs(collection(db,'projects',projectId,'phaseFinances')),
+        getDocs(collection(db,'projects',projectId,'clientPaymentOverview')),
         getDocs(collection(db,'projects',projectId,'phaseReviews'))
       ]);
-      const obsolete=[...fin.docs,...review.docs].filter(d=>!ids.has(d.id));
+      const obsolete=[...fin.docs,...summaries.docs,...review.docs].filter(d=>!ids.has(d.id));
       if(obsolete.length&&!confirm('การลบ Phase จะลบข้อมูลการเงิน/อนุมัติของ Phase นั้นถาวร ('+obsolete.length+' รายการ) ยืนยันหรือไม่?'))return;
       if(obsolete.length>400)throw new Error('มีข้อมูลเก่าเกินจำนวนสำหรับการลบครั้งเดียว');
       const batch=writeBatch(db);
