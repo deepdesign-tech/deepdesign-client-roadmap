@@ -10,14 +10,18 @@ const phaseStatuses={todo:'ยังไม่เริ่ม',doing:'กำล�
 const progressStyle={todo:'',doing:'ongoing',review:'needsfix',done:'approved'};
 const paymentLabels={unpaid:'ยังไม่ชำระ',partial:'ชำระบางส่วน',paid:'ชำระแล้ว'};
 const paymentClasses={unpaid:'payment-unpaid',partial:'payment-partial',paid:'payment-paid'};
+const money=n=>new Intl.NumberFormat('th-TH',{style:'currency',currency:'THB',minimumFractionDigits:0,maximumFractionDigits:2}).format(n);
+function paymentRecord(phaseId){
+  if(roadmap?.showPaymentStatus!==true)return null;
+  const record=paymentStatuses?.[phaseId];
+  if(!record||typeof record!=='object')return null;
+  if(!paymentLabels[record.paymentStatus]||typeof record.amount!=='number'||!Number.isFinite(record.amount)||record.amount<0)return null;
+  return record;
+}
 let roadmap=null,paymentStatuses={},paymentUnsub=null;
 function clearPayments(){
  if(paymentUnsub){paymentUnsub();paymentUnsub=null;}
  paymentStatuses={};
-}
-function paymentLabel(phaseId){
- if(roadmap?.showPaymentStatus!==true)return '';
- return paymentLabels[paymentStatuses[phaseId]]||'';
 }
 function showError(){
  clearPayments();roadmap=null;
@@ -45,9 +49,9 @@ function render(data){
   for(const t of tasks)if(p.tasks?.[t.id])checked++;
   const taskDone=tasks.reduce((count,t)=>count+(p.tasks?.[t.id]===true?1:0),0);
   const progressClass=progressStyle[p.status]||'';
-  const paymentStatus=roadmap?.showPaymentStatus===true?paymentStatuses[d.id]:'';
-  const payment=paymentLabels[paymentStatus]||'';
-  const paymentClass=paymentClasses[paymentStatus]||'';
+  const billing=paymentRecord(d.id);
+  const payment=billing?paymentLabels[billing.paymentStatus]:'';
+  const paymentClass=billing?paymentClasses[billing.paymentStatus]:'';
   return '<article class="card">'+
     '<div class="row"><span class="pill">PHASE '+String(i+1).padStart(2,'0')+'</span><span class="muted">'+esc(d.label||'')+'</span></div>'+
     '<h3 style="margin-top:16px">'+esc(d.title||'Phase')+'</h3>'+
@@ -63,7 +67,7 @@ function render(data){
       return '<div class="task"><span class="mark '+(isDone?'checked':'')+'">'+(isDone?'✓':'–')+'</span><span>'+esc(t.label||'')+'</span></div>';
     }).join(''):'<div class="muted">ยังไม่มี Checklist</div>')+'</div>'+
     '<div class="row" style="border-top:1px solid #e3e9f0;padding-top:16px;margin-top:12px"><strong>สถานะการดำเนินงาน</strong><span class="status '+progressClass+'">'+esc(state)+'</span></div>'+
-    (payment?'<div class="row" style="padding-top:12px"><strong>สถานะการชำระเงิน</strong><span class="status '+paymentClass+'">'+esc(payment)+'</span></div>':'')+
+    (billing?'<div class="row" style="padding-top:12px"><div><strong>การชำระเงิน</strong><div class="muted">ยอดเงิน '+esc(money(billing.amount))+'</div></div><span class="status '+paymentClass+'">'+esc(payment)+'</span></div>':'')+
     (p.deliveredDate?'<p class="muted">วันที่ส่งงานจริง: '+esc(formatDate(p.deliveredDate))+'</p>':'')+
     '</article>';
  });
@@ -76,13 +80,13 @@ function render(data){
  $('phaseDoing').textContent=String(doing);
  $('taskProgress').textContent=checked+'/'+total;
  $('phases').innerHTML=cards.join('')||'<div class="card">Project นี้ยังไม่มี Phase</div>';
- const activePayments=defs.map(d=>paymentStatuses[d.id]).filter(s=>paymentLabels[s]);
+ const activePayments=defs.map(d=>paymentRecord(d.id)).filter(Boolean).map(r=>r.paymentStatus);
  const summary=$('paymentSummary');
  if(data.showPaymentStatus===true&&activePayments.length){
    const paid=activePayments.filter(s=>s==='paid').length;
    const partial=activePayments.filter(s=>s==='partial').length;
    const unpaid=activePayments.filter(s=>s==='unpaid').length;
-   summary.innerHTML='<div class="row"><div><h2>ภาพรวมการชำระเงิน</h2><div class="muted">ข้อมูลสถานะตาม Phase ที่มีการบันทึกการเงิน (ไม่มีการแสดงยอดเงิน)</div></div><span class="pill">'+activePayments.length+' Phase</span></div>'+
+   summary.innerHTML='<div class="row"><div><h2>ภาพรวมการชำระเงิน</h2><div class="muted">ยอดเงินและสถานะชำระเงินตาม Phase ที่ DeepDesign อนุญาตให้แสดง</div></div><span class="pill">'+activePayments.length+' Phase</span></div>'+
      '<div class="payment-metrics">'+
      '<div class="detail"><span>ชำระแล้ว</span><strong>'+paid+' Phase</strong></div>'+
      '<div class="detail"><span>ชำระบางส่วน</span><strong>'+partial+' Phase</strong></div>'+
