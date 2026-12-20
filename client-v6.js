@@ -24,7 +24,7 @@ function projectDefs(){return Array.isArray(data.phaseDefinitions)?data.phaseDef
 function phaseProgress(def,index){const p=data.phases||{};return p[def.id]||p[String(index)]||{status:'todo',tasks:{}};}
 function dateText(iso){if(!/^\d{4}-\d{2}-\d{2}$/.test(iso||''))return 'ยังไม่ระบุ';const [y,m,d]=iso.split('-');return d+'/'+m+'/'+(Number(y)+543);}
 function statusText(s){return ({active:'Active',paused:'Paused',completed:'Completed',archived:'Archived'})[s]||'Active';}
-function reviewStatusText(s){return ({pending:'รอตรวจรับ',approved:'Approved',changes_requested:'ขอแก้ไข'})[s]||'ยังไม่ได้กำหนดผู้ตรวจ';}
+function reviewStatusText(s){return ({draft:'รอ DeepDesign ส่งตรวจ',pending:'รอตรวจรับ',approved:'Approved',changes_requested:'ขอแก้ไข'})[s]||'ยังไม่ได้กำหนดผู้ตรวจ';}
 function reviewPanel(d){
   const r=phaseReviews[d.id],tasks=Array.isArray(d.tasks)?d.tasks:[];
   const reviewer=r?.reviewerEmail||d.reviewerEmail||'ยังไม่ได้กำหนด';
