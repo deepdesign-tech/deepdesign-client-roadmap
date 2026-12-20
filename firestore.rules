@@ -129,14 +129,8 @@ service cloud.firestore {
     // Finance is intentionally kept OUT of the readable project document.
     // A project-level switch grants/revokes client read access in Security Rules.
     match /projects/{projectId}/phaseFinances/{phaseId} {
-      allow get, list: if isAdmin() || (
-        assigned(projectId)
-        && exists(/databases/$(database)/documents/projects/$(projectId))
-        && get(/databases/$(database)/documents/projects/$(projectId))
-             .data.get('showFinancesToClients', false) == true
-        && get(/databases/$(database)/documents/projects/$(projectId))
-             .data.get('status', 'active') != 'archived'
-      );
+      // Internal full record including notes, paidAmount, etc. Admin only.
+      allow get, list: if isAdmin();
 
       allow create, update: if isAdmin()
         && request.resource.data.keys().hasAll([
@@ -163,13 +157,36 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Sanitized finance for authenticated clients. Only Phase amount + payment state.
+    // Updated atomically whenever Admin saves the full private finance record.
+    match /projects/{projectId}/clientPaymentOverview/{phaseId} {
+      allow get, list: if isAdmin() || (
+        assigned(projectId)
+        && exists(/databases/$(database)/documents/projects/$(projectId))
+        && get(/databases/$(database)/documents/projects/$(projectId))
+             .data.get('showFinancesToClients', false) == true
+        && get(/databases/$(database)/documents/projects/$(projectId))
+             .data.get('status', 'active') != 'archived'
+      );
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasAll(['phaseId','amount','paymentStatus','updatedAt'])
+        && request.resource.data.keys().hasOnly(['phaseId','amount','paymentStatus','updatedAt'])
+        && request.resource.data.phaseId == phaseId
+        && request.resource.data.amount is number
+        && request.resource.data.amount >= 0
+        && request.resource.data.amount <= 1000000000000
+        && request.resource.data.paymentStatus in ['unpaid','partial','paid']
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAdmin();
+    }
+
     // Link-only Viewer configuration. Not readable by clients or the public.
     // Public link tokens are generated with browser crypto (256-bit entropy).
     match /projectShares/{projectId} {
       allow get, list, create, update, delete: if isAdmin();
     }
 
-    // Optional public payment-status-only projection (never amounts or billing notes).
+    // Optional public payment amount and status projection (no notes/bank details).
     // Read access is checked against the CURRENT project sharing toggle on every request,
     // so disabling it revokes access even when Admin is offline.
     match /publicRoadmapPayments/{token} {
