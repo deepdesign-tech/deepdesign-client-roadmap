@@ -24,19 +24,17 @@ function projectDefs(){return Array.isArray(data.phaseDefinitions)?data.phaseDef
 function phaseProgress(def,index){const p=data.phases||{};return p[def.id]||p[String(index)]||{status:'todo',tasks:{}};}
 function dateText(iso){if(!/^\d{4}-\d{2}-\d{2}$/.test(iso||''))return 'ยังไม่ระบุ';const [y,m,d]=iso.split('-');return d+'/'+m+'/'+(Number(y)+543);}
 function statusText(s){return ({active:'Active',paused:'Paused',completed:'Completed',archived:'Archived'})[s]||'Active';}
-function reviewStatusText(r){
-  if(r?.reviewedByRole!=='admin')return 'รอ DeepDesign ตรวจ';
-  return ({pending:'รอตรวจงาน',approved:'Approved โดย DeepDesign',changes_requested:'ต้องแก้ไขงาน'})[r.status]||'รอตรวจงาน';
-}
 function reviewPanel(d){
-  const r=phaseReviews[d.id]||{};
-  const status=reviewStatusText(r);
+  const r=phaseReviews[d.id];
+  // No "waiting for DeepDesign review" placeholder in customer view.
+  // The main state comes from phase progress, not the optional internal sign-off.
+  if(r?.reviewedByRole!=='admin'||!['approved','changes_requested'].includes(r.status))return '';
+  const approved=r.status==='approved';
   return '<div class="notice" style="margin-top:15px">'+
-    '<div class="row"><strong>ผลการตรวจงานโดย DeepDesign</strong><span class="status-pill">'+esc(status)+'</span></div>'+
-    '<p class="muted">ผู้รับผิดชอบ: '+esc(d.assignee||'ยังไม่กำหนด')+(d.assigneeEmail?' · '+esc(d.assigneeEmail):'')+'</p>'+
-    (r.reviewedByRole==='admin'&&r.feedback?'<p><strong>หมายเหตุ:</strong> '+esc(r.feedback)+'</p>':'')+
-    (r.reviewedByRole==='admin'&&r.reviewedAt?.toDate?'<p class="muted">ตรวจล่าสุด: '+esc(r.reviewedAt.toDate().toLocaleString('th-TH'))+'</p>':'')+
-    '<p class="muted">DeepDesign เป็นผู้กด Approved และอัปเดตสถานะ ลูกค้าไม่ต้องกดตรวจรับ</p></div>';
+    '<div class="row"><strong>ผลตรวจรับภายใน</strong><span class="status-pill">'+(approved?'Approved โดย DeepDesign':'ต้องแก้ไขงาน')+'</span></div>'+
+    (r.feedback?'<p><strong>หมายเหตุ:</strong> '+esc(r.feedback)+'</p>':'')+
+    (r.reviewedAt?.toDate?'<p class="muted">อัปเดต '+esc(r.reviewedAt.toDate().toLocaleString('th-TH'))+'</p>':'')+
+    '</div>';
 }
 function notify(t,e=false){$('message').textContent=t;$('message').className=e?'error':'ok';}
 function switchView(name){document.querySelectorAll('.client-view').forEach(v=>v.classList.toggle('active',v.id==='client-view-'+name));document.querySelectorAll('[data-client-view]').forEach(b=>b.classList.toggle('active',b.dataset.clientView===name));}
@@ -48,7 +46,7 @@ function renderOverview(){
   const pct=defs.length?Math.round(done/defs.length*100):0;
   $('doneMetric').textContent=done+'/'+defs.length;$('taskMetric').textContent=checked+'/'+totalTasks;$('doingMetric').textContent=doing;$('statusMetric').textContent=statusText(data.status||'active');$('percent').textContent=pct+'%';$('fill').style.width=pct+'%';
   $('sync').textContent='ข้อมูลอัปเดตเรียลไทม์ · '+(data.updatedAt?.toDate?.().toLocaleString('th-TH')||'เชื่อมต่อแล้ว');
-  $('overviewPhases').innerHTML=defs.length?defs.map((d,i)=>{const p=phaseProgress(d,i),st=p.status||'todo';return '<div class="notice"><div class="row"><strong>PHASE '+String(i+1).padStart(2,'0')+'</strong><span class="status-pill">'+({todo:'ยังไม่เริ่ม',doing:'กำลังดำเนินการ',review:'รอตรวจสอบ',done:'เสร็จสิ้น'})[st]+'</span></div><div style="margin-top:8px">'+esc(d.title||'Untitled Phase')+'</div><div class="muted">'+esc(d.label||'')+'</div><div class="muted" style="margin-top:6px">ระยะเวลางาน: '+esc(d.durationDays?d.durationDays+' วัน':'ยังไม่ระบุ')+' · กำหนดส่ง Phase: '+esc(dateText(d.dueDate))+'</div>'+(p.deliveredDate?'<div class="muted">ส่งงานจริง: '+esc(dateText(p.deliveredDate))+'</div>':'')+'<div style="margin-top:8px"><span class="status-pill">'+esc(reviewStatusText(phaseReviews[d.id]))+'</span></div></div>';}).join(''):'<div class="muted">Project นี้ยังไม่มี Phase</div>';
+  $('overviewPhases').innerHTML=defs.length?defs.map((d,i)=>{const p=phaseProgress(d,i),st=p.status||'todo';return '<div class="notice"><div class="row"><strong>PHASE '+String(i+1).padStart(2,'0')+'</strong><span class="status-pill">'+({todo:'ยังไม่เริ่ม',doing:'กำลังดำเนินการ',review:'รอตรวจสอบ',done:'เสร็จสิ้น'})[st]+'</span></div><div style="margin-top:8px">'+esc(d.title||'Untitled Phase')+'</div><div class="muted">'+esc(d.label||'')+'</div><div class="muted" style="margin-top:6px">ระยะเวลางาน: '+esc(d.durationDays?d.durationDays+' วัน':'ยังไม่ระบุ')+' · กำหนดส่ง Phase: '+esc(dateText(d.dueDate))+'</div>'+(p.deliveredDate?'<div class="muted">ส่งงานจริง: '+esc(dateText(p.deliveredDate))+'</div>':'')+'</div>';}).join(''):'<div class="muted">Project นี้ยังไม่มี Phase</div>';
 }
 
 function renderRoadmap(){
