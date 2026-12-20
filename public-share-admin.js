@@ -2,7 +2,7 @@ import {getApps, initializeApp} from 'https://www.gstatic.com/firebasejs/10.14.1
 import {getAuth,onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
  getFirestore,doc,collection,onSnapshot,getDoc,writeBatch,
- setDoc,serverTimestamp
+ serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 // A share is a sanitized read-only snapshot, not an open /projects read permission.
@@ -11,8 +11,8 @@ import {
 const cfg=window.DEEPDESIGN_FIREBASE_CONFIG;
 const $=id=>document.getElementById(id);
 const isLegacy=!!$('workspace');
-let auth,db,user=null,member=null,selected='',project=null,share=null,reviews={};
-let stopProject=null,stopShare=null,stopReviews=null,stopMember=null,lastPublished='',publishing=false,queued=false;
+let auth,db,user=null,member=null,selected='',project=null,share=null,reviews={},finances={};
+let stopProject=null,stopShare=null,stopReviews=null,stopFinances=null,stopMember=null,lastPublished='',publishing=false,queued=false;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const authorized=()=>!!user&&member?.role==='admin'&&member?.active!==false;
 const shareURL=token=>new URL('./public-view.html',location.href).href+'#key='+encodeURIComponent(token);
@@ -55,8 +55,20 @@ function safeProjection(){
  return {
   projectId:selected,enabled:true,name:String(project?.name||selected).slice(0,200),
   status:['active','paused','completed','archived'].includes(project?.status)?project.status:'active',
-  phaseDefinitions:definitions,phases,reviews:signoffs
+  phaseDefinitions:definitions,phases,reviews:signoffs,
+  showPaymentStatus:project?.showFinancesToClients===true&&project?.status!=='archived'
  };
+}
+// This projection deliberately contains only payment state, never monetary amounts.
+function safePaymentProjection(){
+ const definitions=(Array.isArray(project?.phaseDefinitions)?project.phaseDefinitions:[]).slice(0,30);
+ const statuses={};
+ for(const phase of definitions){
+  const id=String(phase.id||'');
+  const raw=finances[id];
+  if(raw&&['unpaid','partial','paid'].includes(raw.paymentStatus))statuses[id]=raw.paymentStatus;
+ }
+ return {projectId:selected,statuses};
 }
 function note(s,bad=false){
  const el=$('publicShareMessage');if(!el)return;
@@ -78,13 +90,17 @@ function render(){
 }
 async function pushPublic(force=false){
  if(!authorized()||!share?.enabled||!project||!selected)return;
- const token=share.token,id=selected,payload=safeProjection(),serialized=JSON.stringify(payload);
+ const token=share.token,id=selected,payload=safeProjection(),payments=safePaymentProjection();
+ const serialized=JSON.stringify({payload,payments});
  if(!force&&lastPublished===token+':'+serialized)return;
  if(publishing){queued=true;return;}
  publishing=true;
  try{
-  await setDoc(doc(db,'publicRoadmaps',token),{...payload,updatedAt:serverTimestamp()});
-  if(id===selected){lastPublished=token+':'+serialized;if(force)note('อัปเดตข้อมูลลิงก์สาธารณะแล้ว');}
+  const batch=writeBatch(db);
+  batch.set(doc(db,'publicRoadmaps',token),{...payload,updatedAt:serverTimestamp()});
+  batch.set(doc(db,'publicRoadmapPayments',token),{...payments,updatedAt:serverTimestamp()});
+  await batch.commit();
+  if(id===selected){lastPublished=token+':'+serialized;if(force)note('อัปเดต Roadmap และสถานะชำระเงินล่าสุดแล้ว');}
  }catch(e){if(id===selected)note('ซิงก์ลิงก์ไม่สำเร็จ: '+e.message,true);}
  finally{publishing=false;if(queued){queued=false;void pushPublic();}}
 }
@@ -97,6 +113,7 @@ async function activate(){
  try{
   const batch=writeBatch(db);
   batch.set(doc(db,'publicRoadmaps',token),{...safeProjection(),updatedAt:serverTimestamp()});
+  batch.set(doc(db,'publicRoadmapPayments',token),{...safePaymentProjection(),updatedAt:serverTimestamp()});
   batch.set(doc(db,'projectShares',selected),{
    projectId:selected,token,enabled:true,
    updatedAt:serverTimestamp(),updatedBy:user.uid
@@ -104,10 +121,11 @@ async function activate(){
   if(old){
    const previous=await getDoc(doc(db,'publicRoadmaps',old));
    if(previous.exists())batch.update(previous.ref,{enabled:false,updatedAt:serverTimestamp()});
+   batch.delete(doc(db,'publicRoadmapPayments',old));
   }
   await batch.commit();
   share={projectId:selected,token,enabled:true};
-  lastPublished=token+':'+JSON.stringify(safeProjection());
+  lastPublished=token+':'+JSON.stringify({payload:safeProjection(),payments:safePaymentProjection()});
   note(old?'สร้างลิงก์ใหม่สำเร็จ ลิงก์เก่าใช้งานไม่ได้แล้ว':'เปิดลิงก์ดูอย่างเดียวแล้ว คัดลอกส่งลูกค้าได้');
   render();
  }catch(e){note('เปิดแชร์ไม่สำเร็จ: '+e.message,true);}
@@ -122,6 +140,7 @@ async function revoke(){
   const batch=writeBatch(db);
   batch.update(doc(db,'projectShares',id),{enabled:false,updatedAt:serverTimestamp(),updatedBy:user.uid});
   if(existing.exists())batch.update(existing.ref,{enabled:false,updatedAt:serverTimestamp()});
+  batch.delete(doc(db,'publicRoadmapPayments',token));
   await batch.commit();share={...share,enabled:false};lastPublished='';
   note('ปิดลิงก์แล้ว หากต้องการแชร์ใหม่ ระบบจะออกลิงก์ใหม่ให้');
   render();
@@ -134,9 +153,9 @@ async function copyLink(){
  catch(e){if($('publicShareUrl')){$('publicShareUrl').focus();$('publicShareUrl').select();}note('กรุณาคัดลอก URL จากช่องลิงก์',true);}
 }
 function stopSubscriptions(){
- for(const fn of [stopProject,stopShare,stopReviews])if(fn)fn();
- stopProject=stopShare=stopReviews=null;
- project=share=null;reviews={};lastPublished='';queued=false;
+ for(const fn of [stopProject,stopShare,stopReviews,stopFinances])if(fn)fn();
+ stopProject=stopShare=stopReviews=stopFinances=null;
+ project=share=null;reviews={};finances={};lastPublished='';queued=false;
 }
 function selectProject(id){
  if(!authorized()||!id||typeof id!=='string')return;
@@ -157,6 +176,11 @@ function selectProject(id){
   reviews=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));
   void pushPublic();
  },e=>note('อ่านสถานะตรวจไม่สำเร็จ: '+e.message,true));
+ stopFinances=onSnapshot(collection(db,'projects',id,'phaseFinances'),snap=>{
+  if(selected!==id)return;
+  finances=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));
+  void pushPublic();
+ },e=>note('อ่านสถานะชำระเงินไม่สำเร็จ: '+e.message,true));
 }
 function currentProject(){return $('project')?.value||new URLSearchParams(location.search).get('project')||'';}
 function initControls(){
