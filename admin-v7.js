@@ -251,8 +251,12 @@ async function deleteProjectPermanently(){
     const assigned=await getDocs(query(collection(db,'members'),where('projects','array-contains',targetId)));
     const memberDocs=assigned.docs.filter(d=>d.data().role!=='admin');
     for(let start=0;start<memberDocs.length;start+=400){const batch=writeBatch(db);memberDocs.slice(start,start+400).forEach(m=>batch.update(m.ref,{projects:arrayRemove(targetId),updatedAt:serverTimestamp()}));await batch.commit();}
-    const batch=writeBatch(db);batch.delete(doc(db,'projects',targetId));await batch.commit();
-    if(projectUnsub){projectUnsub();projectUnsub=null;}if(membersUnsub){membersUnsub();membersUnsub=null;}
+    const reviews=await getDocs(collection(db,'projects',targetId,'phaseReviews'));
+    const batch=writeBatch(db);
+    reviews.docs.forEach(r=>batch.delete(r.ref));
+    batch.delete(doc(db,'projects',targetId));
+    await batch.commit();
+    if(projectUnsub){projectUnsub();projectUnsub=null;}if(membersUnsub){membersUnsub();membersUnsub=null;}if(reviewsUnsub){reviewsUnsub();reviewsUnsub=null;}
     const next=projectCatalog.find(p=>p.id!==targetId);pendingProjectSelect=next?.id||null;projectId=null;data={};history.replaceState(null,'',location.pathname);switchView('projects');projectNotify('ลบ Project ถาวรแล้ว');
   }catch(e){projectNotify('ลบ Project ไม่สำเร็จ: '+e.message,true);}finally{btn.disabled=false;}
 }
