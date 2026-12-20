@@ -20,7 +20,7 @@
   </header>
   <div class="client-toolbar">
     <div class="client-toolbar-inner">
-      <nav class="client-nav"><button data-client-view="overview" class="active">ภาพรวม</button><button data-client-view="roadmap">Roadmap</button><button data-client-view="notes">Notes</button></nav>
+      <nav class="client-nav"><button data-client-view="overview" class="active">ภาพรวม</button><button data-client-view="roadmap">Roadmap</button><button id="financeClientTab" data-client-view="finance" class="hidden">ค่าใช้จ่าย / ชำระเงิน</button><button data-client-view="notes">Notes</button></nav>
       <div class="row"><select id="project" style="min-width:260px"></select><button id="adminConsole" class="secondary hidden" type="button">Admin Console</button><button id="logout" class="secondary" type="button">ออกจากระบบ</button></div>
     </div>
   </div>
@@ -41,6 +41,11 @@
       <div id="phases" class="roadmap-grid"></div><p id="message"></p>
     </section>
 
+    <section id="client-view-finance" class="client-view hidden">
+      <div class="section-head"><div><h2>ค่าใช้จ่ายและการชำระเงิน</h2><p class="muted">แสดงเมื่อ DeepDesign อนุญาตให้ลูกค้าเห็นข้อมูลการเงินของ Project นี้เท่านั้น</p></div></div>
+      <div class="card"><div id="clientPhaseFinance"></div></div>
+    </section>
+
     <section id="client-view-notes" class="client-view">
       <div class="section-head"><div><h2>Meeting Notes</h2><p class="muted">ข้อมูลและประเด็นติดตามของ Project</p></div></div>
       <div class="card"><textarea id="notes" rows="12"></textarea><p><button id="saveNotes">บันทึก Notes</button></p></div>
@@ -48,5 +53,6 @@
   </main>
 </div>
 <script src="./firebase-config.js?v=20261017-exact"></script>
-<script type="module" src="./client-v6.js?v=20261220-duration-phase-deadline"></script>
+<script type="module" src="./client-v6.js?v=20261220-admin-approval-only"></script>
+<script type="module" src="./phase-finance-v8.js?v=20261220-finance-b"></script>
 </body></html>
