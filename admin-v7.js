@@ -322,10 +322,21 @@ if(!cfg?.apiKey||!cfg?.projectId){show('setup',true);}else{
     if(defs.length>30)return builderNotify('กำหนดได้สูงสุด 30 Phase',true);
     if(defs.some(d=>(d.tasks||[]).length>100))return builderNotify('Checklist ต่อ Phase ต้องไม่เกิน 100 รายการ',true);
     try{
-      await updateDoc(doc(db,'projects',projectId),{
+      const ids=new Set(defs.map(p=>p.id));
+      const [oldFinance,oldReviews]=await Promise.all([
+        getDocs(collection(db,'projects',projectId,'phaseFinances')),
+        getDocs(collection(db,'projects',projectId,'phaseReviews'))
+      ]);
+      const obsolete=[...oldFinance.docs,...oldReviews.docs].filter(d=>!ids.has(d.id));
+      if(obsolete.length>0&&!confirm('มีการลบ Phase ออกจาก Roadmap\nข้อมูลการเงินและสถานะอนุมัติของ Phase ที่ถูกลบ ('+obsolete.length+' รายการ) จะถูกลบถาวรด้วย ยืนยันบันทึก?'))return;
+      if(obsolete.length>400)throw new Error('มีเอกสารเก่ามากเกินไป กรุณาติดต่อ Admin ก่อนบันทึก');
+      const batch=writeBatch(db);
+      batch.update(doc(db,'projects',projectId),{
         phaseDefinitions:defs,phaseSchemaVersion:2,
         phases:reconcileProgress(defs),updatedAt:serverTimestamp()
       });
+      obsolete.forEach(d=>batch.delete(d.ref));
+      await batch.commit();
       builderNotify('บันทึก Roadmap สำเร็จ');
     }catch(e){builderNotify('บันทึกไม่สำเร็จ: '+e.message,true);}
   };
