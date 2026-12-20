@@ -25,7 +25,7 @@ function slugify(s){const b=String(s||'').trim().toLowerCase().normalize('NFKD')
 function cleanProjectId(s){return String(s||'').trim().toLowerCase().replace(/[^a-z0-9ก-๙_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80);}
 function projectDefs(){return Array.isArray(data.phaseDefinitions)?data.phaseDefinitions:legacyTemplate;}
 function phaseProgress(def,index){const p=data.phases||{};return p[def.id]||p[String(index)]||{status:'todo',tasks:{}};}
-function reviewStatusText(status){return ({pending:'รอลูกค้าตรวจ',approved:'Approved',changes_requested:'ลูกค้าขอแก้ไข'})[status]||'ยังไม่มอบหมายผู้ตรวจ';}
+function reviewStatusText(status){return ({draft:'ยังไม่ส่งให้ตรวจ',pending:'รอลูกค้าตรวจ',approved:'Approved',changes_requested:'ลูกค้าขอแก้ไข'})[status]||'ยังไม่มอบหมายผู้ตรวจ';}
 function reviewerSelectOptions(phase){
   const uid=phase.reviewerUid||'';
   let out='<option value="">ยังไม่กำหนดผู้ตรวจ</option>';
@@ -46,7 +46,7 @@ function adminReviewPanel(phase){
     (r?'<p class="muted">ตรวจ Checklist แล้ว: '+esc(count)+'</p>':'')+
     (r?.feedback?'<p><strong>ความเห็นลูกค้า:</strong> '+esc(r.feedback)+'</p>':'')+
     (r?.reviewedAt?.toDate?'<div class="muted">ตรวจล่าสุด: '+esc(r.reviewedAt.toDate().toLocaleString('th-TH'))+'</div>':'')+
-    (r&&r.status!=='pending'?'<button class="secondary compact" type="button" data-reset-review="'+esc(phase.id)+'">ส่งให้ลูกค้าตรวจใหม่</button>':'')+
+    (r&&r.status!=='pending'?'<button class="secondary compact" type="button" data-reset-review="'+esc(phase.id)+'">'+(r.status==='draft'?'ส่งให้ลูกค้าตรวจ':'ส่งให้ลูกค้าตรวจใหม่')+'</button>':'')+
     '</div>';
 }
 function statusText(s){return ({active:'Active',paused:'Paused',completed:'Completed',archived:'Archived'})[s]||'Active';}
@@ -137,7 +137,7 @@ function renderProgress(){
     await writeProject({phases:p});
   }));
   document.querySelectorAll('[data-reset-review]').forEach(btn=>btn.addEventListener('click',async()=>{
-    const id=btn.dataset.resetReview,r=phaseReviews[id];if(!r||!confirm('ส่ง Phase นี้ให้ลูกค้าตรวจใหม่? สถานะ Approved/ขอแก้ไขเดิมจะถูกรีเซ็ต'))return;
+    const id=btn.dataset.resetReview,r=phaseReviews[id];if(!r||!confirm(r.status==='draft'?'ยืนยันส่ง Phase นี้ให้ลูกค้าตรวจรับ?':'ส่ง Phase นี้ให้ลูกค้าตรวจใหม่? สถานะ Approved/ขอแก้ไขเดิมจะถูกรีเซ็ต'))return;
     const checks=Object.fromEntries(Object.keys(r.checks||{}).map(k=>[k,false]));
     try{await updateDoc(doc(db,'projects',projectId,'phaseReviews',id),{status:'pending',checks,feedback:'',reviewedAt:null,reviewedBy:'',updatedAt:serverTimestamp()});notify('ส่งให้ลูกค้าตรวจใหม่แล้ว');}
     catch(e){notify('รีเซ็ตการตรวจรับไม่สำเร็จ: '+e.message,true);}
@@ -338,7 +338,7 @@ if(!cfg?.apiKey||!cfg?.projectId){show('setup',true);}else{
         if(!existing||existing.reviewerUid!==phase.reviewerUid||!sameChecks){
           batch.set(doc(db,'projects',projectId,'phaseReviews',id),{
             phaseId:id,reviewerUid:phase.reviewerUid,reviewerEmail:phase.reviewerEmail,
-            status:'pending',checks:Object.fromEntries(taskIds.map(t=>[t,false])),
+            status:'draft',checks:Object.fromEntries(taskIds.map(t=>[t,false])),
             feedback:'',reviewedAt:null,reviewedBy:'',updatedAt:serverTimestamp()
           });
         }
