@@ -169,6 +169,34 @@ service cloud.firestore {
       allow get, list, create, update, delete: if isAdmin();
     }
 
+    // Optional public payment-status-only projection (never amounts or billing notes).
+    // Read access is checked against the CURRENT project sharing toggle on every request,
+    // so disabling it revokes access even when Admin is offline.
+    match /publicRoadmapPayments/{token} {
+      allow get: if resource.data.projectId is string
+        && exists(/databases/$(database)/documents/projectShares/$(resource.data.projectId))
+        && get(/databases/$(database)/documents/projectShares/$(resource.data.projectId)).data.enabled == true
+        && get(/databases/$(database)/documents/projectShares/$(resource.data.projectId)).data.token == token
+        && exists(/databases/$(database)/documents/publicRoadmaps/$(token))
+        && get(/databases/$(database)/documents/publicRoadmaps/$(token)).data.enabled == true
+        && exists(/databases/$(database)/documents/projects/$(resource.data.projectId))
+        && get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data.get('showFinancesToClients', false) == true
+        && get(/databases/$(database)/documents/projects/$(resource.data.projectId)).data.get('status', 'active') != 'archived';
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasAll(['projectId', 'statuses', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['projectId', 'statuses', 'updatedAt'])
+        && request.resource.data.projectId is string
+        && request.resource.data.projectId.size() > 0
+        && request.resource.data.projectId.size() <= 120
+        && request.resource.data.statuses is map
+        && request.resource.data.statuses.size() <= 30
+        && request.resource.data.updatedAt == request.time
+        && (!exists(/databases/$(database)/documents/publicRoadmapPayments/$(token))
+          || request.resource.data.projectId == resource.data.projectId);
+      allow delete: if isAdmin();
+    }
+
     // Public projection of a Project. Contains only sanitized Roadmap fields:
     // no finance, client emails, internal notes, or administrative access records.
     // A secret document ID is required; collection listing is always forbidden.
@@ -182,11 +210,11 @@ service cloud.firestore {
       allow create, update: if isAdmin()
         && request.resource.data.keys().hasAll([
           'projectId', 'enabled', 'name', 'status', 'phaseDefinitions',
-          'phases', 'reviews', 'updatedAt'
+          'phases', 'reviews', 'updatedAt', 'showPaymentStatus'
         ])
         && request.resource.data.keys().hasOnly([
           'projectId', 'enabled', 'name', 'status', 'phaseDefinitions',
-          'phases', 'reviews', 'updatedAt'
+          'phases', 'reviews', 'updatedAt', 'showPaymentStatus'
         ])
         && request.resource.data.projectId is string
         && request.resource.data.projectId.size() > 0
@@ -199,6 +227,7 @@ service cloud.firestore {
         && request.resource.data.phaseDefinitions.size() <= 30
         && request.resource.data.phases is map
         && request.resource.data.reviews is map
+        && request.resource.data.get('showPaymentStatus', false) is bool
         && request.resource.data.updatedAt == request.time
         && (!exists(/databases/$(database)/documents/publicRoadmaps/$(token))
           || request.resource.data.projectId == resource.data.projectId);
