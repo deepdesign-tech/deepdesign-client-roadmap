@@ -6,8 +6,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const token=new URLSearchParams(location.hash.replace(/^#/, '')).get('key');
 const cfg=window.DEEPDESIGN_FIREBASE_CONFIG;
 const statuses={active:'Active',paused:'Paused',completed:'Completed',archived:'Archived'};
-const phaseStatuses={todo:'ยังไม่เริ่ม',doing:'กำลังดำเนินการ',review:'รอตรวจงาน',done:'เสร็จสิ้น'};
-const reviewStatuses={pending:'รอ DeepDesign ตรวจงาน',approved:'Approved โดย DeepDesign',changes_requested:'ต้องแก้ไขงาน'};
+const phaseStatuses={todo:'ยังไม่เริ่ม',doing:'กำลังดำเนินการ',review:'รอตรวจสอบ',done:'เสร็จสิ้น'};
+const progressStyle={todo:'',doing:'ongoing',review:'needsfix',done:'approved'};
 function showError(){
  $('loading').classList.add('hidden');$('view').classList.add('hidden');$('error').classList.remove('hidden');
  $('name').textContent='';$('phases').replaceChildren();
@@ -30,8 +30,8 @@ function render(data){
   if(p.status==='doing')doing++;
   total+=tasks.length;
   for(const t of tasks)if(p.tasks?.[t.id])checked++;
-  const review=reviewStatuses[data.reviews?.[d.id]]||reviewStatuses.pending;
-  const approvalClass=data.reviews?.[d.id]==='approved'?'approved':data.reviews?.[d.id]==='changes_requested'?'needsfix':'';
+  const taskDone=tasks.reduce((count,t)=>count+(p.tasks?.[t.id]===true?1:0),0);
+  const progressClass=progressStyle[p.status]||'';
   return '<article class="card">'+
     '<div class="row"><span class="pill">PHASE '+String(i+1).padStart(2,'0')+'</span><span class="muted">'+esc(d.label||'')+'</span></div>'+
     '<h3 style="margin-top:16px">'+esc(d.title||'Phase')+'</h3>'+
@@ -40,13 +40,13 @@ function render(data){
     '<div class="detail">ระยะเวลางาน<strong>'+esc(d.durationDays?d.durationDays+' วัน':'ยังไม่ระบุ')+'</strong></div>'+
     '<div class="detail">กำหนดส่ง<strong>'+esc(formatDate(d.dueDate))+'</strong></div>'+
     '<div class="detail">ผู้รับผิดชอบ<strong>'+esc(d.assignee||'ยังไม่ระบุ')+'</strong></div>'+
-    '<div class="detail">สถานะงาน<strong>'+esc(state)+'</strong></div>'+
+    '<div class="detail">Checklist สำเร็จ<strong>'+taskDone+'/'+tasks.length+' รายการ</strong></div>'+
     '</div>'+
     '<div class="tasks">'+(tasks.length?tasks.map(t=>{
       const isDone=p.tasks?.[t.id]===true;
       return '<div class="task"><span class="mark '+(isDone?'checked':'')+'">'+(isDone?'✓':'–')+'</span><span>'+esc(t.label||'')+'</span></div>';
     }).join(''):'<div class="muted">ยังไม่มี Checklist</div>')+'</div>'+
-    '<div class="row" style="border-top:1px solid #e3e9f0;padding-top:16px;margin-top:12px"><strong>สถานะตรวจงาน</strong><span class="status '+approvalClass+'">'+esc(review)+'</span></div>'+
+    '<div class="row" style="border-top:1px solid #e3e9f0;padding-top:16px;margin-top:12px"><strong>สถานะการดำเนินงาน</strong><span class="status '+progressClass+'">'+esc(state)+'</span></div>'+
     (p.deliveredDate?'<p class="muted">วันที่ส่งงานจริง: '+esc(formatDate(p.deliveredDate))+'</p>':'')+
     '</article>';
  });
