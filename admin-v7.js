@@ -248,14 +248,19 @@ async function deleteProjectPermanently(){
     const memberDocs=assigned.docs.filter(d=>d.data().role!=='admin');
     for(let start=0;start<memberDocs.length;start+=400){const batch=writeBatch(db);memberDocs.slice(start,start+400).forEach(m=>batch.update(m.ref,{projects:arrayRemove(targetId),updatedAt:serverTimestamp()}));await batch.commit();}
     const financeDocs=await getDocs(collection(db,'projects',targetId,'phaseFinances'));
+    const summaries=await getDocs(collection(db,'projects',targetId,'clientPaymentOverview'));
     const reviews=await getDocs(collection(db,'projects',targetId,'phaseReviews'));
     const publicShare=await getDoc(doc(db,'projectShares',targetId));
     const batch=writeBatch(db);
     reviews.docs.forEach(r=>batch.delete(r.ref));
     financeDocs.docs.forEach(r=>batch.delete(r.ref));
+    summaries.docs.forEach(r=>batch.delete(r.ref));
     if(publicShare.exists()){
       const token=publicShare.data().token;
-      if(typeof token==='string'&&token.length>20)batch.delete(doc(db,'publicRoadmaps',token));
+      if(typeof token==='string'&&token.length>20){
+        batch.delete(doc(db,'publicRoadmaps',token));
+        batch.delete(doc(db,'publicRoadmapPayments',token));
+      }
       batch.delete(publicShare.ref);
     }
     batch.delete(doc(db,'projects',targetId));
@@ -329,11 +334,12 @@ if(!cfg?.apiKey||!cfg?.projectId){show('setup',true);}else{
     if(defs.some(d=>(d.tasks||[]).length>100))return builderNotify('Checklist ต่อ Phase ต้องไม่เกิน 100 รายการ',true);
     try{
       const ids=new Set(defs.map(p=>p.id));
-      const [oldFinance,oldReviews]=await Promise.all([
+      const [oldFinance,oldSummaries,oldReviews]=await Promise.all([
         getDocs(collection(db,'projects',projectId,'phaseFinances')),
+        getDocs(collection(db,'projects',projectId,'clientPaymentOverview')),
         getDocs(collection(db,'projects',projectId,'phaseReviews'))
       ]);
-      const obsolete=[...oldFinance.docs,...oldReviews.docs].filter(d=>!ids.has(d.id));
+      const obsolete=[...oldFinance.docs,...oldSummaries.docs,...oldReviews.docs].filter(d=>!ids.has(d.id));
       if(obsolete.length>0&&!confirm('มีการลบ Phase ออกจาก Roadmap\nข้อมูลการเงินและสถานะอนุมัติของ Phase ที่ถูกลบ ('+obsolete.length+' รายการ) จะถูกลบถาวรด้วย ยืนยันบันทึก?'))return;
       if(obsolete.length>400)throw new Error('มีเอกสารเก่ามากเกินไป กรุณาติดต่อ Admin ก่อนบันทึก');
       const batch=writeBatch(db);
