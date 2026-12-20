@@ -1,7 +1,7 @@
 import { getApps, initializeApp } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
-  getFirestore, doc, collection, onSnapshot, setDoc, serverTimestamp
+  getFirestore, doc, collection, onSnapshot, getDocs, setDoc, writeBatch, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 // Dedicated finance collection: never put billing data in /projects/{id}.
@@ -16,6 +16,7 @@ const reviewText=s=>({pending:'รอตรวจงาน',draft:'รอตร�
 const paymentText=s=>({unpaid:'ยังไม่ชำระ',partial:'ชำระบางส่วน',paid:'ชำระแล้ว'})[s]||'ยังไม่ชำระ';
 let auth,db,user=null,member=null,selected=null,project=null,finances={},reviews={};
 let stopProject=null,stopFinances=null,stopReviews=null,stopMember=null;
+const migratedProjects=new Set();
 
 function roleAdmin(){return member?.role==='admin' && member?.active!==false;}
 function canSeeFinance(){return roleAdmin() || (!!member && member.active!==false && project?.showFinancesToClients===true && project?.status!=='archived');}
@@ -163,11 +164,16 @@ async function saveFinance(id,btn){
   }
   btn.disabled=true;
   try{
-    await setDoc(doc(db,'projects',selected,'phaseFinances',id),{
+    const batch=writeBatch(db);
+    batch.set(doc(db,'projects',selected,'phaseFinances',id),{
       phaseId:id,amount,paidAmount,currency:'THB',paymentStatus,paymentNote,
       updatedBy:user.uid,updatedAt:serverTimestamp()
     });
-    message('บันทึกค่าใช้จ่ายและสถานะชำระเงินสำเร็จ');
+    batch.set(doc(db,'projects',selected,'clientPaymentOverview',id),{
+      phaseId:id,amount,paymentStatus,updatedAt:serverTimestamp()
+    });
+    await batch.commit();
+    message('บันทึกยอดเงินและสถานะ พร้อมอัปเดตให้ลูกค้าที่มีสิทธิ์แล้ว');
   }catch(e){message('บันทึกข้อมูลการเงินไม่สำเร็จ: '+e.message,true);}finally{btn.disabled=false;}
 }
 async function saveApproval(id,btn){
@@ -192,18 +198,43 @@ function stop(){
   if(stopReviews){stopReviews();stopReviews=null;}
   finances={};reviews={};project=null;
 }
+async function backfillClientPayments(id,source){
+  if(!roleAdmin()||migratedProjects.has(id))return;
+  migratedProjects.add(id);
+  try{
+    const existing=await getDocs(collection(db,'projects',id,'clientPaymentOverview'));
+    const published=Object.fromEntries(existing.docs.map(x=>[x.id,x.data()]));
+    const batch=writeBatch(db);let writes=0;
+    for(const [phaseId,fin] of Object.entries(source)){
+      if(!fin||typeof fin.amount!=='number'||!Number.isFinite(fin.amount)||fin.amount<0
+         ||!['unpaid','partial','paid'].includes(fin.paymentStatus))continue;
+      const saved=published[phaseId];
+      if(saved?.amount===fin.amount&&saved?.paymentStatus===fin.paymentStatus)continue;
+      batch.set(doc(db,'projects',id,'clientPaymentOverview',phaseId),{
+        phaseId,amount:fin.amount,paymentStatus:fin.paymentStatus,updatedAt:serverTimestamp()
+      });
+      writes++;
+    }
+    if(writes)await batch.commit();
+  }catch(err){
+    migratedProjects.delete(id);
+    message('ซิงก์ข้อมูลการชำระเงินเดิมให้ลูกค้าไม่ได้: '+err.message,true);
+  }
+}
 function subscribeFinancesIfAllowed(){
   if(stopFinances){stopFinances();stopFinances=null;}
   finances={};
   if(!canSeeFinance()){render();return;}
-  const id=selected;
-  stopFinances=onSnapshot(collection(db,'projects',id,'phaseFinances'),snap=>{
+  const id=selected,internal=roleAdmin();
+  const category=internal?'phaseFinances':'clientPaymentOverview';
+  stopFinances=onSnapshot(collection(db,'projects',id,category),snap=>{
     if(selected!==id)return;
     finances=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));
     render();
+    if(internal)void backfillClientPayments(id,finances);
   },err=>{
     finances={};render();
-    message('อ่านข้อมูลการเงินไม่สำเร็จ: '+err.message,true);
+    message('อ่านข้อมูลการชำระเงินไม่สำเร็จ: '+err.message,true);
   });
 }
 function subscribe(id){
@@ -221,7 +252,7 @@ function subscribe(id){
         },e=>message('โหลดสถานะอนุมัติไม่สำเร็จ: '+e.message,true));
       }
     }
-    if(roleAdmin()||project.showFinancesToClients===true){
+    if(canSeeFinance()){
       if(!stopFinances)subscribeFinancesIfAllowed();
     }else{
       if(stopFinances){stopFinances();stopFinances=null;}finances={};
