@@ -74,6 +74,23 @@
         <p id="adminMessage" class="muted" role="status"></p>
       </div>
 
+      <div class="card admin-card" id="publicSharePanel">
+        <div class="row"><div><strong>แชร์ Roadmap ให้ลูกค้าดูโดยไม่ล็อกอิน</strong>
+          <div class="muted">ไม่ต้องเพิ่มอีเมล ลูกค้าดู Phase และ Checklist ได้อย่างเดียว ไม่มีข้อมูลค่าใช้จ่าย</div></div>
+          <span class="tag" id="publicShareStatus">ยังไม่เปิดแชร์</span></div>
+        <label style="margin-top:12px">ลิงก์เฉพาะ Project
+          <input id="publicShareUrl" readonly placeholder="กดเปิดลิงก์เพื่อสร้าง URL"></label>
+        <div class="row" style="justify-content:flex-start;gap:8px;margin-top:12px">
+          <button id="publicSharePublish" type="button">เปิดลิงก์ดูอย่างเดียว</button>
+          <button id="publicShareCopy" type="button" class="secondary">คัดลอกลิงก์</button>
+          <button id="publicShareRefresh" type="button" class="secondary">ซิงก์ข้อมูล</button>
+          <button id="publicShareRegenerate" type="button" class="secondary">เปลี่ยนลิงก์ใหม่</button>
+          <button id="publicShareRevoke" type="button" class="danger">ยกเลิกแชร์</button>
+        </div>
+        <p class="muted">ข้อมูลในลิงก์ซิงก์เมื่อ Admin เปิด Project หรือกดซิงก์ข้อมูล</p>
+        <p id="publicShareMessage" class="muted" role="status"></p>
+      </div>
+
       <div class="card admin-card">
         <div class="row"><div><strong>ผู้มีสิทธิ์ใน Project ที่เลือก</strong><div class="muted" id="accessProjectLabel"></div></div><button id="copyClientLink" class="secondary" type="button">คัดลอกลิงก์สำหรับลูกค้า</button></div>
         <div class="table-wrap"><table><thead><tr><th>ลูกค้า</th><th>อีเมล</th><th>สิทธิ์</th><th>Projects</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody id="memberRows"></tbody></table></div>
@@ -84,5 +101,6 @@
 <script src="./firebase-config.js?v=20261017-exact"></script>
 <script type="module" src="./app-v5.js?v=20261220-finance-v8-final"></script>
 <script type="module" src="./phase-finance-v8.js?v=20261220-finance-v8-privacy"></script>
+<script type="module" src="./public-share-admin.js?v=20261220-link-sharing-1"></script>
 </body>
 </html>
