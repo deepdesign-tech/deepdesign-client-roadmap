@@ -101,6 +101,39 @@ function renderRoadmap(){
     const current=p[id]||p[idx]||{status:'todo',tasks:{}};current.deliveredDate=el.value;p[id]=current;
     await writeProject({phases:p});
   }));
+  document.querySelectorAll('[data-review-check]').forEach(el=>el.addEventListener('change',async()=>{
+    const id=el.dataset.reviewCheck,r=phaseReviews[id];
+    if(!r||r.reviewerUid!==currentUser?.uid||r.status!=='pending')return;
+    el.disabled=true;
+    try{
+      const checks={...(r.checks||{}),[el.dataset.reviewTask]:el.checked};
+      await updateDoc(doc(db,'projects',projectId,'phaseReviews',id),{checks,reviewedBy:currentUser.uid,updatedAt:serverTimestamp()});
+      notify('บันทึก Checklist ตรวจรับแล้ว');
+    }catch(e){notify('บันทึกการตรวจรับไม่สำเร็จ: '+e.message,true);renderRoadmap();}
+    finally{el.disabled=false;}
+  }));
+  document.querySelectorAll('[data-review-approve]').forEach(btn=>btn.addEventListener('click',async()=>{
+    const id=btn.dataset.reviewApprove,r=phaseReviews[id],def=projectDefs().find(p=>p.id===id);
+    if(!r||r.reviewerUid!==currentUser?.uid||r.status!=='pending'||!def?.tasks?.every(t=>r.checks?.[t.id]===true))return;
+    if(!confirm('ยืนยัน Approve งาน Phase นี้? หลังอนุมัติจะไม่สามารถแก้ไขผลตรวจรับได้ จนกว่า Admin จะส่งตรวจใหม่'))return;
+    btn.disabled=true;
+    try{
+      await updateDoc(doc(db,'projects',projectId,'phaseReviews',id),{status:'approved',reviewedBy:currentUser.uid,reviewedAt:serverTimestamp(),updatedAt:serverTimestamp()});
+      notify('Approved งาน Phase นี้แล้ว');
+    }catch(e){notify('Approve ไม่สำเร็จ: '+e.message,true);btn.disabled=false;}
+  }));
+  document.querySelectorAll('[data-review-changes]').forEach(btn=>btn.addEventListener('click',async()=>{
+    const id=btn.dataset.reviewChanges,r=phaseReviews[id];
+    if(!r||r.reviewerUid!==currentUser?.uid||r.status!=='pending')return;
+    const feedback=document.querySelector('[data-review-feedback="'+CSS.escape(id)+'"]')?.value.trim()||'';
+    if(feedback.length<4)return notify('กรุณาเขียนรายละเอียดที่ต้องการให้แก้ไขก่อนกดขอแก้ไขงาน',true);
+    if(!confirm('ยืนยันส่งคำขอแก้ไขงาน Phase นี้ให้ DeepDesign?'))return;
+    btn.disabled=true;
+    try{
+      await updateDoc(doc(db,'projects',projectId,'phaseReviews',id),{status:'changes_requested',feedback,reviewedBy:currentUser.uid,reviewedAt:serverTimestamp(),updatedAt:serverTimestamp()});
+      notify('ส่งคำขอแก้ไขงานแล้ว');
+    }catch(e){notify('ขอแก้ไขไม่สำเร็จ: '+e.message,true);btn.disabled=false;}
+  }));
 }
 
 async function writeProject(patch){ if(!writable()||!projectId)return; try{await updateDoc(doc(db,'projects',projectId),{...patch,updatedAt:serverTimestamp()});notify('บันทึกสำเร็จ');}catch(e){notify('บันทึกไม่สำเร็จ: '+e.message,true);} }
@@ -108,7 +141,15 @@ async function writeProject(patch){ if(!writable()||!projectId)return; try{await
 function fillProjectSettings(){ if(!projectId)return; $('editProjectId').value=projectId; $('editProjectName').value=data.name||''; $('editProjectStatus').value=data.status||'active'; $('accessProjectLabel').textContent=`${data.name||projectId} · ${projectId}`; }
 
 function subscribeProject(id){
-  if(!id)return; if(projectUnsub)projectUnsub(); if(membersUnsub){membersUnsub();membersUnsub=null;} projectId=id; $('project').value=id; if(role==='admin'){$('clientProject').value=id;subscribeMembers(id);}
+  if(!id)return;
+  if(projectUnsub)projectUnsub();
+  if(reviewsUnsub)reviewsUnsub();
+  if(membersUnsub){membersUnsub();membersUnsub=null;}
+  projectId=id;phaseReviews={};$('project').value=id;
+  if(role==='admin'){$('clientProject').value=id;subscribeMembers(id);}
+  reviewsUnsub=onSnapshot(collection(db,'projects',id,'phaseReviews'),snap=>{
+    phaseReviews=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));renderRoadmap();
+  },e=>notify('โหลดข้อมูลตรวจรับไม่ได้: '+e.message,true));
   projectUnsub=onSnapshot(doc(db,'projects',id),snap=>{if(!snap.exists()){notify('ไม่พบ Project หรือไม่มีสิทธิ์เข้าถึง',true);return;} data=snap.data(); renderRoadmap(); renderProjectTiles();},e=>notify('โหลดข้อมูลไม่ได้: '+e.message,true));
 }
 
@@ -155,7 +196,7 @@ async function provisionClient(name,email,newRole,targetProject){
   catch(e){if(createdUser){try{await deleteUser(createdUser);}catch(_){}}if(e.code==='auth/email-already-in-use')throw new Error('อีเมลนี้มีอยู่ใน Firebase Authentication แล้วแต่ยังไม่มี member record');throw e;}finally{try{await deleteApp(secondaryApp);}catch(_){}}
 }
 
-function resetSession(){if(projectUnsub){projectUnsub();projectUnsub=null;}if(membersUnsub){membersUnsub();membersUnsub=null;}if(projectsUnsub){projectsUnsub();projectsUnsub=null;}if(selfMemberUnsub){selfMemberUnsub();selfMemberUnsub=null;}currentUser=null;projectId=null;data={};projectCatalog=[];show('workspace',false);show('adminPanel',false);show('login',true);$('identity').textContent='';}
+function resetSession(){if(reviewsUnsub){reviewsUnsub();reviewsUnsub=null;}phaseReviews={};if(projectUnsub){projectUnsub();projectUnsub=null;}if(membersUnsub){membersUnsub();membersUnsub=null;}if(projectsUnsub){projectsUnsub();projectsUnsub=null;}if(selfMemberUnsub){selfMemberUnsub();selfMemberUnsub=null;}currentUser=null;projectId=null;data={};projectCatalog=[];show('workspace',false);show('adminPanel',false);show('login',true);$('identity').textContent='';}
 
 if(!cfg?.apiKey||!cfg?.projectId){show('setup',true);}else{
   const app=initializeApp(cfg);auth=getAuth(app);db=getFirestore(app);
