@@ -42,17 +42,14 @@ function cleanProjectId(s){ return String(s||'').trim().toLowerCase().replace(/[
 function projectDefs(){ return Array.isArray(data.phaseDefinitions) ? data.phaseDefinitions : legacyTemplate; }
 function phaseProgress(def,index){ const p=data.phases||{}; return p[def.id] || p[String(index)] || {status:'todo',tasks:{}}; }
 function dateText(iso){if(!/^\d{4}-\d{2}-\d{2}$/.test(iso||''))return 'ยังไม่ระบุ';const [y,m,d]=iso.split('-');return d+'/'+m+'/'+(Number(y)+543);}
-function reviewStatusText(r){
-  if(r?.reviewedByRole!=='admin')return 'รอ DeepDesign ตรวจ';
-  return ({pending:'รอตรวจงาน',approved:'Approved โดย DeepDesign',changes_requested:'ต้องแก้ไข'})[r.status]||'รอตรวจงาน';
-}
 function reviewPanel(d){
-  const r=phaseReviews[d.id]||{};
+  const r=phaseReviews[d.id];
+  // Keep approval as an optional completed result, not the main Phase status.
+  if(r?.reviewedByRole!=='admin'||!['approved','changes_requested'].includes(r.status))return '';
   return '<div class="notice" style="margin-top:14px">'+
-    '<div class="row"><strong>ผลตรวจงานโดย DeepDesign</strong><span class="tag">'+esc(reviewStatusText(r))+'</span></div>'+
-    '<p class="muted">ผู้รับผิดชอบ: '+esc(d.assignee||'ยังไม่กำหนด')+(d.assigneeEmail?' · '+esc(d.assigneeEmail):'')+'</p>'+
-    (r.reviewedByRole==='admin'&&r.feedback?'<p><strong>หมายเหตุการตรวจ:</strong> '+esc(r.feedback)+'</p>':'')+
-    '<p class="muted">DeepDesign จะเป็นผู้อนุมัติและอัปเดตสถานะงาน</p></div>';
+    '<div class="row"><strong>ผลตรวจรับภายใน</strong><span class="tag">'+(r.status==='approved'?'Approved โดย DeepDesign':'ต้องแก้ไขงาน')+'</span></div>'+
+    (r.feedback?'<p><strong>หมายเหตุ:</strong> '+esc(r.feedback)+'</p>':'')+
+    '</div>';
 }
 function phaseDateControls(d,i,pr){
   const active=!['completed','archived'].includes(data.status||'active');
