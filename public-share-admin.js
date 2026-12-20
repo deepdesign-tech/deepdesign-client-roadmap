@@ -59,7 +59,7 @@ function safeProjection(){
   showPaymentStatus:project?.showFinancesToClients===true&&project?.status!=='archived'
  };
 }
-// This projection deliberately contains only payment state, never monetary amounts.
+// Only the per-Phase contract amount and payment state are shared; no bank/transfer details.
 function safePaymentProjection(){
  const definitions=(Array.isArray(project?.phaseDefinitions)?project.phaseDefinitions:[]).slice(0,30);
  const statuses={};
@@ -67,7 +67,10 @@ function safePaymentProjection(){
  for(const phase of definitions){
   const id=String(phase.id||'');
   const raw=finances[id];
-  if(raw&&['unpaid','partial','paid'].includes(raw.paymentStatus))statuses[id]=raw.paymentStatus;
+  if(raw&&['unpaid','partial','paid'].includes(raw.paymentStatus)
+     &&typeof raw.amount==='number'&&Number.isFinite(raw.amount)&&raw.amount>=0){
+    statuses[id]={amount:raw.amount,paymentStatus:raw.paymentStatus};
+  }
  }
  return {projectId:selected,statuses};
 }
