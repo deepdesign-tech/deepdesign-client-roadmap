@@ -138,10 +138,17 @@ async function loadProjects(){
   renderProjectSelector();
 }
 function subscribeProject(id){
-  if(!id)return;if(projectUnsub)projectUnsub();projectId=id;$('project').value=id;history.replaceState(null,'','?project='+encodeURIComponent(id));
+  if(!id)return;
+  if(projectUnsub){projectUnsub();projectUnsub=null;}
+  if(reviewsUnsub){reviewsUnsub();reviewsUnsub=null;}
+  projectId=id;phaseReviews={};$('project').value=id;
+  history.replaceState(null,'','?project='+encodeURIComponent(id));
+  reviewsUnsub=onSnapshot(collection(db,'projects',id,'phaseReviews'),snap=>{
+    phaseReviews=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));renderProject();
+  },e=>notify('โหลดสถานะการตรวจรับไม่ได้: '+e.message,true));
   projectUnsub=onSnapshot(doc(db,'projects',id),snap=>{if(!snap.exists())return notify('ไม่พบ Project',true);data=snap.data();renderProject();},e=>notify('โหลดข้อมูลไม่ได้: '+e.message,true));
 }
-function resetSession(){if(projectUnsub)projectUnsub();if(selfMemberUnsub)selfMemberUnsub();projectId=null;data={};projectCatalog=[];show('clientApp',false);show('login',true);}
+function resetSession(){if(projectUnsub)projectUnsub();if(reviewsUnsub)reviewsUnsub();if(selfMemberUnsub)selfMemberUnsub();projectId=null;data={};phaseReviews={};projectCatalog=[];show('clientApp',false);show('login',true);}
 
 if(!cfg?.apiKey||!cfg?.projectId){show('setup',true);}else{
   const app=initializeApp(cfg);auth=getAuth(app);db=getFirestore(app);
