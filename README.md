@@ -36,3 +36,16 @@ npx --yes firebase-tools deploy --only firestore:rules --project deepdesign-clie
 ```
 
 Uses **GitHub Pages + Firebase Authentication Email/Password + Firestore** and works on the Firebase Spark no-cost plan within the applicable usage limits. Does not require Cloud Functions, a billing account, or a service account key.
+
+
+## Link-only public Roadmap viewer (no email, no login)
+
+- Admin: open a Project in `admin-dashboard.html` and use **ตั้งค่า → แชร์ Roadmap แบบไม่ต้องล็อกอิน**, or use the corresponding sharing card in `dashboard-v5.html`.
+- Choose **เปิดลิงก์ดูอย่างเดียว** to generate a cryptographically random 256-bit URL token. Use **คัดลอกลิงก์** and send it to the customer. Anyone who has the full URL can view the public snapshot; do not post it openly.
+- The public viewer `public-view.html#key=...` uses a **Firestore document get** (not a collection query) and requires no account. It displays the Project name, roadmap stages, due dates, assignee names, progress checklists, and DeepDesign admin approval states as **read-only** information.
+- This share is a **sanitized projection** in `publicRoadmaps/{randomToken}`. The underlying `projects`, `members`, `phaseFinances`, reviewer details, internal notes, and assignee email addresses are **not** exposed by these public links.
+- `projectShares/{projectId}` stores the Admin-only secret token configuration; Firestore Security Rules check both the public document and this configuration on reads. Collection listing is denied.
+- **ยกเลิกการแชร์** revokes the URL; **เปลี่ยนลิงก์ใหม่** invalidates the previous URL.
+- Updates are published automatically **while an Admin has the Project open**. When no Admin is connected, the public document can lag behind edits made elsewhere. Use **อัปเดตข้อมูลลิงก์** before sharing or after major changes. This is NOT a server-driven 24/7 mirroring mechanism: automatic syncing from all editors without an Admin session would require an additional server-side integration not included in the free Spark implementation.
+- Admin permanent Project deletion also deletes its share metadata and public snapshot.
+- Deploy the updated `firestore.rules` before creating the first share. Existing authenticated Client Portal access remains available separately.
