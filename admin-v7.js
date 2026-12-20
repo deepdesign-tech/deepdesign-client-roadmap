@@ -25,28 +25,20 @@ function slugify(s){const b=String(s||'').trim().toLowerCase().normalize('NFKD')
 function cleanProjectId(s){return String(s||'').trim().toLowerCase().replace(/[^a-z0-9ก-๙_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80);}
 function projectDefs(){return Array.isArray(data.phaseDefinitions)?data.phaseDefinitions:legacyTemplate;}
 function phaseProgress(def,index){const p=data.phases||{};return p[def.id]||p[String(index)]||{status:'todo',tasks:{}};}
-function reviewStatusText(status){return ({draft:'ยังไม่ส่งให้ตรวจ',pending:'รอลูกค้าตรวจ',approved:'Approved',changes_requested:'ลูกค้าขอแก้ไข'})[status]||'ยังไม่มอบหมายผู้ตรวจ';}
-function reviewerSelectOptions(phase){
-  const uid=phase.reviewerUid||'';
-  let out='<option value="">ยังไม่กำหนดผู้ตรวจ</option>';
-  const members=projectMembers.filter(m=>m.active!==false);
-  out+=members.map(m=>'<option value="'+esc(m.uid)+'" '+(uid===m.uid?'selected':'')+'>'+esc(m.displayName||m.email)+' ('+esc(m.email||'')+')</option>').join('');
-  if(uid&&!members.some(m=>m.uid===uid))out+='<option value="'+esc(uid)+'" selected>ผู้ตรวจเดิม (ไม่ได้รับสิทธิ์ Project นี้แล้ว)</option>';
-  return out;
-}
+function reviewStatusText(status){return ({draft:'ยังไม่ตรวจงาน',pending:'รอตรวจงาน',approved:'Approved โดย DeepDesign',changes_requested:'ต้องแก้ไขงาน'})[status]||'รอตรวจงาน';}
 function adminReviewPanel(phase){
   const r=phaseReviews[phase.id];
-  const person=phase.assignee||'ยังไม่กำหนด',contact=phase.assigneeEmail||'';
-  const reviewer=phase.reviewerEmail||r?.reviewerEmail||'ยังไม่เลือกอีเมลลูกค้า';
-  const count=r?Object.values(r.checks||{}).filter(Boolean).length+'/'+Object.keys(r.checks||{}).length:'';
+  const verified=r?.reviewedByRole==='admin';
+  const status=verified?r.status:'pending';
+  const feedback=verified?(r.feedback||''):'';
+  const options=[['pending','รอตรวจงาน'],['approved','Approved'],['changes_requested','ต้องแก้ไขงาน']];
   return '<div class="notice" style="margin-top:14px">'+
-    '<div class="row"><strong>การตรวจรับงานโดยลูกค้า</strong><span class="status-pill">'+esc(reviewStatusText(r?.status))+'</span></div>'+
-    '<p class="muted" style="margin:8px 0">ผู้รับผิดชอบ: '+esc(person)+(contact?' · '+esc(contact):'')+'</p>'+
-    '<p class="muted" style="margin:8px 0">ผู้ตรวจ: '+esc(reviewer)+'</p>'+
-    (r?'<p class="muted">ตรวจ Checklist แล้ว: '+esc(count)+'</p>':'')+
-    (r?.feedback?'<p><strong>ความเห็นลูกค้า:</strong> '+esc(r.feedback)+'</p>':'')+
-    (r?.reviewedAt?.toDate?'<div class="muted">ตรวจล่าสุด: '+esc(r.reviewedAt.toDate().toLocaleString('th-TH'))+'</div>':'')+
-    (r&&r.status!=='pending'?'<button class="secondary compact" type="button" data-reset-review="'+esc(phase.id)+'">'+(r.status==='draft'?'ส่งให้ลูกค้าตรวจ':'ส่งให้ลูกค้าตรวจใหม่')+'</button>':'')+
+    '<div class="row"><strong>อนุมัติงานโดย DeepDesign</strong><span class="status-pill">'+esc(reviewStatusText(status))+'</span></div>'+
+    '<p class="muted">ผู้รับผิดชอบ: '+esc(phase.assignee||'ยังไม่กำหนด')+(phase.assigneeEmail?' · '+esc(phase.assigneeEmail):'')+'</p>'+
+    '<label>สถานะการตรวจงาน<select data-approval-status="'+esc(phase.id)+'">'+options.map(([v,t])=>'<option value="'+v+'" '+(status===v?'selected':'')+'>'+t+'</option>').join('')+'</select></label>'+
+    '<label>หมายเหตุการตรวจ<input data-approval-note="'+esc(phase.id)+'" maxlength="1000" value="'+esc(feedback)+'" placeholder="เช่น ผ่านการตรวจคุณภาพ หรือจุดที่ต้องแก้ไข"></label>'+
+    '<div class="row"><button type="button" class="secondary compact" data-approval-save="'+esc(phase.id)+'">บันทึกสถานะตรวจงาน</button>'+
+    (verified&&r.reviewedAt?.toDate?'<span class="muted">อัปเดต '+esc(r.reviewedAt.toDate().toLocaleString('th-TH'))+'</span>':'')+'</div>'+
     '</div>';
 }
 function statusText(s){return ({active:'Active',paused:'Paused',completed:'Completed',archived:'Archived'})[s]||'Active';}
@@ -148,11 +140,21 @@ function renderProgress(){
     const current=p[id]||p[idx]||{status:'todo',tasks:{}};current.deliveredDate=el.value;p[id]=current;
     await writeProject({phases:p});
   }));
-  document.querySelectorAll('[data-reset-review]').forEach(btn=>btn.addEventListener('click',async()=>{
-    const id=btn.dataset.resetReview,r=phaseReviews[id];if(!r||!confirm(r.status==='draft'?'ยืนยันส่ง Phase นี้ให้ลูกค้าตรวจรับ?':'ส่ง Phase นี้ให้ลูกค้าตรวจใหม่? สถานะ Approved/ขอแก้ไขเดิมจะถูกรีเซ็ต'))return;
-    const checks=Object.fromEntries(Object.keys(r.checks||{}).map(k=>[k,false]));
-    try{await updateDoc(doc(db,'projects',projectId,'phaseReviews',id),{status:'pending',checks,feedback:'',reviewedAt:null,reviewedBy:'',updatedAt:serverTimestamp()});notify('ส่งให้ลูกค้าตรวจใหม่แล้ว');}
-    catch(e){notify('รีเซ็ตการตรวจรับไม่สำเร็จ: '+e.message,true);}
+  document.querySelectorAll('[data-approval-save]').forEach(btn=>btn.addEventListener('click',async()=>{
+    if(!projectId||locked)return notify('Project นี้ปิดแล้ว ต้องเปิด Project ก่อนเปลี่ยนสถานะ',true);
+    const phaseId=btn.dataset.approvalSave;
+    const status=document.querySelector('[data-approval-status="'+phaseId+'"]')?.value||'pending';
+    const feedback=document.querySelector('[data-approval-note="'+phaseId+'"]')?.value.trim()||'';
+    btn.disabled=true;
+    try{
+      await setDoc(doc(db,'projects',projectId,'phaseReviews',phaseId),{
+        phaseId,status,feedback,
+        reviewedBy:currentUser.uid,reviewedByEmail:currentUser.email,
+        reviewedByRole:'admin',reviewedAt:serverTimestamp(),updatedAt:serverTimestamp()
+      },{merge:true});
+      notify('บันทึกผลตรวจโดย DeepDesign แล้ว');
+    }catch(e){notify('บันทึกผลตรวจไม่สำเร็จ: '+e.message,true);}
+    finally{btn.disabled=false;}
   }));
 }
 function renderLifecycle(){
@@ -166,6 +168,7 @@ function renderLifecycle(){
 function fillProjectSettings(){
   if(!projectId)return;
   $('editProjectId').value=projectId;$('editProjectName').value=data.name||'';$('editProjectStatus').value=data.status||'active';
+  $('showClientFinance').checked=data.showFinancesToClients===true;
   $('topProjectName').textContent=data.name||projectId;$('topProjectMeta').textContent=projectId+' · '+statusText(data.status||'active');
   $('accessProjectLabel').textContent=(data.name||projectId)+' · '+projectId;$('notes').value=data.notes||'';
   const closed=['completed','archived'].includes(data.status||'active');
@@ -177,14 +180,13 @@ async function writeProject(patch){if(!projectId)return;try{await updateDoc(doc(
 
 function resetBuilder(){builderPhases=deepCopy(projectDefs());renderBuilder();builderNotify(Array.isArray(data.phaseDefinitions)?'โหลดโครงสร้างล่าสุดแล้ว':'Project เดิมกำลังใช้ Legacy Template — กดบันทึกเพื่อแปลงเป็น Dynamic Phase');}
 function renderBuilder(){
-  $('phaseBuilder').innerHTML=builderPhases.length?builderPhases.map((p,i)=>'<div class="phase-builder"><div class="phase-builder-head"><div><span class="tag">PHASE '+String(i+1).padStart(2,'0')+'</span> <span class="muted">ID: '+esc(p.id)+'</span></div><div class="builder-actions"><button type="button" class="ghost compact" data-up="'+i+'" '+(i===0?'disabled':'')+'>↑</button><button type="button" class="ghost compact" data-down="'+i+'" '+(i===builderPhases.length-1?'disabled':'')+'>↓</button><button type="button" class="danger compact" data-delete-phase="'+i+'">ลบ Phase</button></div></div><div class="grid2"><label>ชื่อ Phase<input data-b-title="'+i+'" maxlength="160" value="'+esc(p.title||'')+'"></label><label>Label / Channel<input data-b-label="'+i+'" maxlength="80" value="'+esc(p.label||'')+'"></label></div><div class="grid2"><label>ระยะเวลางาน (วัน)<input type="number" min="1" max="3650" step="1" data-b-duration="'+i+'" value="'+esc(p.durationDays??'')+'" placeholder="เช่น 3"></label><label>กำหนดส่งงานของ Phase นี้<input type="date" data-b-due="'+i+'" value="'+esc(p.dueDate||'')+'"></label></div><div class="grid2"><label>ผู้รับผิดชอบงาน (ชื่อ/ทีม)<input data-b-assignee="'+i+'" maxlength="120" value="'+esc(p.assignee||'')+'" placeholder="เช่น ทีม Production"></label><label>อีเมลผู้รับผิดชอบ (ถ้ามี)<input type="email" data-b-assignee-email="'+i+'" maxlength="254" value="'+esc(p.assigneeEmail||'')+'" placeholder="team@example.com"></label></div><label>อีเมลลูกค้าที่มีสิทธิ์ Approve<select data-b-reviewer="'+i+'">'+reviewerSelectOptions(p)+'</select></label><label>รายละเอียด<textarea data-b-detail="'+i+'" rows="3" maxlength="2000">'+esc(p.detail||'')+'</textarea></label><div class="divider"></div><strong>Checklist</strong><div>'+(p.tasks||[]).map((t,j)=>'<div class="task-builder"><input data-b-task="'+i+'" data-task-index="'+j+'" maxlength="300" value="'+esc(t.label||'')+'"><button type="button" class="danger compact" data-delete-task="'+i+':'+j+'">ลบ</button></div>').join('')+'</div><button type="button" class="secondary compact" data-add-task="'+i+'">+ Checklist</button></div>').join(''):'<div class="notice">ยังไม่มี Phase — กด “+ เพิ่ม Phase” เพื่อเริ่มออกแบบ Roadmap</div>';
+  $('phaseBuilder').innerHTML=builderPhases.length?builderPhases.map((p,i)=>'<div class="phase-builder"><div class="phase-builder-head"><div><span class="tag">PHASE '+String(i+1).padStart(2,'0')+'</span> <span class="muted">ID: '+esc(p.id)+'</span></div><div class="builder-actions"><button type="button" class="ghost compact" data-up="'+i+'" '+(i===0?'disabled':'')+'>↑</button><button type="button" class="ghost compact" data-down="'+i+'" '+(i===builderPhases.length-1?'disabled':'')+'>↓</button><button type="button" class="danger compact" data-delete-phase="'+i+'">ลบ Phase</button></div></div><div class="grid2"><label>ชื่อ Phase<input data-b-title="'+i+'" maxlength="160" value="'+esc(p.title||'')+'"></label><label>Label / Channel<input data-b-label="'+i+'" maxlength="80" value="'+esc(p.label||'')+'"></label></div><div class="grid2"><label>ระยะเวลางาน (วัน)<input type="number" min="1" max="3650" step="1" data-b-duration="'+i+'" value="'+esc(p.durationDays??'')+'" placeholder="เช่น 3"></label><label>กำหนดส่งงานของ Phase นี้<input type="date" data-b-due="'+i+'" value="'+esc(p.dueDate||'')+'"></label></div><div class="grid2"><label>ผู้รับผิดชอบงาน (ชื่อ/ทีม)<input data-b-assignee="'+i+'" maxlength="120" value="'+esc(p.assignee||'')+'" placeholder="เช่น ทีม Production"></label><label>อีเมลผู้รับผิดชอบ (ถ้ามี)<input type="email" data-b-assignee-email="'+i+'" maxlength="254" value="'+esc(p.assigneeEmail||'')+'" placeholder="team@example.com"></label></div><label>รายละเอียด<textarea data-b-detail="'+i+'" rows="3" maxlength="2000">'+esc(p.detail||'')+'</textarea></label><div class="divider"></div><strong>Checklist</strong><div>'+(p.tasks||[]).map((t,j)=>'<div class="task-builder"><input data-b-task="'+i+'" data-task-index="'+j+'" maxlength="300" value="'+esc(t.label||'')+'"><button type="button" class="danger compact" data-delete-task="'+i+':'+j+'">ลบ</button></div>').join('')+'</div><button type="button" class="secondary compact" data-add-task="'+i+'">+ Checklist</button></div>').join(''):'<div class="notice">ยังไม่มี Phase — กด “+ เพิ่ม Phase” เพื่อเริ่มออกแบบ Roadmap</div>';
   document.querySelectorAll('[data-b-title]').forEach(x=>x.addEventListener('input',()=>builderPhases[+x.dataset.bTitle].title=x.value));
   document.querySelectorAll('[data-b-label]').forEach(x=>x.addEventListener('input',()=>builderPhases[+x.dataset.bLabel].label=x.value));
   document.querySelectorAll('[data-b-duration]').forEach(x=>x.addEventListener('change',()=>builderPhases[+x.dataset.bDuration].durationDays=x.value));
   document.querySelectorAll('[data-b-due]').forEach(x=>x.addEventListener('change',()=>builderPhases[+x.dataset.bDue].dueDate=x.value));
   document.querySelectorAll('[data-b-assignee]').forEach(x=>x.addEventListener('input',()=>builderPhases[+x.dataset.bAssignee].assignee=x.value));
   document.querySelectorAll('[data-b-assignee-email]').forEach(x=>x.addEventListener('input',()=>builderPhases[+x.dataset.bAssigneeEmail].assigneeEmail=x.value));
-  document.querySelectorAll('[data-b-reviewer]').forEach(x=>x.addEventListener('change',()=>{const p=builderPhases[+x.dataset.bReviewer];p.reviewerUid=x.value;p.reviewerEmail=projectMembers.find(m=>m.uid===x.value)?.email||'';}));
   document.querySelectorAll('[data-b-detail]').forEach(x=>x.addEventListener('input',()=>builderPhases[+x.dataset.bDetail].detail=x.value));
   document.querySelectorAll('[data-b-task]').forEach(x=>x.addEventListener('input',()=>builderPhases[+x.dataset.bTask].tasks[+x.dataset.taskIndex].label=x.value));
   document.querySelectorAll('[data-add-task]').forEach(b=>b.addEventListener('click',()=>{builderPhases[+b.dataset.addTask].tasks.push({id:uid('task'),label:''});renderBuilder();}));
@@ -193,7 +195,7 @@ function renderBuilder(){
   document.querySelectorAll('[data-up]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.up;[builderPhases[i-1],builderPhases[i]]=[builderPhases[i],builderPhases[i-1]];renderBuilder();}));
   document.querySelectorAll('[data-down]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.down;[builderPhases[i+1],builderPhases[i]]=[builderPhases[i],builderPhases[i+1]];renderBuilder();}));
 }
-function normalizedBuilder(){return builderPhases.map((p,i)=>({id:p.id||uid('phase'),title:String(p.title||'').trim()||('Phase '+(i+1)),label:String(p.label||'').trim(),detail:String(p.detail||'').trim(),dueDate:/^\d{4}-\d{2}-\d{2}$/.test(p.dueDate||'')?p.dueDate:'',durationDays:(Number.isInteger(Number(p.durationDays))&&Number(p.durationDays)>=1&&Number(p.durationDays)<=3650&&p.durationDays!==''&&p.durationDays!=null)?Number(p.durationDays):null,assignee:String(p.assignee||'').trim(),assigneeEmail:String(p.assigneeEmail||'').trim(),reviewerUid:String(p.reviewerUid||''),reviewerEmail:projectMembers.find(m=>m.uid===p.reviewerUid)?.email||String(p.reviewerEmail||''),tasks:(p.tasks||[]).map(t=>({id:t.id||uid('task'),label:String(t.label||'').trim()})).filter(t=>t.label)}));}
+function normalizedBuilder(){return builderPhases.map((p,i)=>({id:p.id||uid('phase'),title:String(p.title||'').trim()||('Phase '+(i+1)),label:String(p.label||'').trim(),detail:String(p.detail||'').trim(),dueDate:/^\d{4}-\d{2}-\d{2}$/.test(p.dueDate||'')?p.dueDate:'',durationDays:(Number.isInteger(Number(p.durationDays))&&Number(p.durationDays)>=1&&Number(p.durationDays)<=3650&&p.durationDays!==''&&p.durationDays!=null)?Number(p.durationDays):null,assignee:String(p.assignee||'').trim(),assigneeEmail:String(p.assigneeEmail||'').trim(),tasks:(p.tasks||[]).map(t=>({id:t.id||uid('task'),label:String(t.label||'').trim()})).filter(t=>t.label)}));}
 function reconcileProgress(defs){const old=data.phases||{},next={};defs.forEach((d,i)=>{const prev=old[d.id]||old[String(i)]||{status:'todo',tasks:{}};const tasks={};(d.tasks||[]).forEach((t,j)=>tasks[t.id]=Boolean(prev.tasks?.[t.id]??prev.tasks?.[String(j)]));next[d.id]={...prev,status:prev.status||'todo',tasks};});return next;}
 
 function renderProjectSelectors(){
@@ -213,6 +215,7 @@ function subscribeProject(id){
   projectId=id;projectMembers=[];phaseReviews={};
   $('project').value=id;$('clientProject').value=id;$('clientProjectPage').value=id;
   history.replaceState(null,'','?project='+encodeURIComponent(id));
+  window.dispatchEvent(new CustomEvent('deepdesign:project-selected',{detail:{projectId:id}}));
   reviewsUnsub=onSnapshot(collection(db,'projects',id,'phaseReviews'),snap=>{
     phaseReviews=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));renderProgress();
   },e=>notify('โหลดสถานะตรวจรับไม่ได้: '+e.message,true));
@@ -264,9 +267,11 @@ async function deleteProjectPermanently(){
     const assigned=await getDocs(query(collection(db,'members'),where('projects','array-contains',targetId)));
     const memberDocs=assigned.docs.filter(d=>d.data().role!=='admin');
     for(let start=0;start<memberDocs.length;start+=400){const batch=writeBatch(db);memberDocs.slice(start,start+400).forEach(m=>batch.update(m.ref,{projects:arrayRemove(targetId),updatedAt:serverTimestamp()}));await batch.commit();}
+    const financeDocs=await getDocs(collection(db,'projects',targetId,'phaseFinances'));
     const reviews=await getDocs(collection(db,'projects',targetId,'phaseReviews'));
     const batch=writeBatch(db);
     reviews.docs.forEach(r=>batch.delete(r.ref));
+    financeDocs.docs.forEach(r=>batch.delete(r.ref));
     batch.delete(doc(db,'projects',targetId));
     await batch.commit();
     if(projectUnsub){projectUnsub();projectUnsub=null;}if(membersUnsub){membersUnsub();membersUnsub=null;}if(reviewsUnsub){reviewsUnsub();reviewsUnsub=null;}
@@ -326,7 +331,7 @@ if(!cfg?.apiKey||!cfg?.projectId){show('setup',true);}else{
     }catch(err){alert('สร้าง Project ไม่สำเร็จ: '+err.message);}
   });
 
-  $('saveProjectSettings').onclick=async()=>{if(!projectId)return;try{await updateDoc(doc(db,'projects',projectId),{name:$('editProjectName').value.trim()||data.name,status:$('editProjectStatus').value,updatedAt:serverTimestamp()});projectNotify('บันทึก Project settings แล้ว');}catch(e){projectNotify('บันทึกไม่สำเร็จ: '+e.message,true);}};
+  $('saveProjectSettings').onclick=async()=>{if(!projectId)return;try{await updateDoc(doc(db,'projects',projectId),{name:$('editProjectName').value.trim()||data.name,status:$('editProjectStatus').value,showFinancesToClients:$('showClientFinance').checked,updatedAt:serverTimestamp()});projectNotify('บันทึก Project settings แล้ว');}catch(e){projectNotify('บันทึกไม่สำเร็จ: '+e.message,true);}};
   $('deleteProject').onclick=()=>deleteProjectPermanently();
 
   $('addPhase').onclick=()=>{builderPhases.push({id:uid('phase'),title:'',label:'',detail:'',tasks:[]});renderBuilder();};
@@ -336,33 +341,14 @@ if(!cfg?.apiKey||!cfg?.projectId){show('setup',true);}else{
     const defs=normalizedBuilder();
     if(defs.length>30)return builderNotify('กำหนดได้สูงสุด 30 Phase',true);
     if(defs.some(d=>(d.tasks||[]).length>100))return builderNotify('Checklist ต่อ Phase ต้องไม่เกิน 100 รายการ',true);
-    if(builderPhases.some(d=>d.durationDays!==''&&d.durationDays!=null&&(!/^\d+$/.test(String(d.durationDays))||Number(d.durationDays)<1||Number(d.durationDays)>3650)))return builderNotify('ระยะเวลางานต้องเป็นจำนวนเต็ม 1–3650 วัน',true);
-    if(defs.some(d=>d.reviewerUid&&!projectMembers.some(m=>m.uid===d.reviewerUid&&m.active!==false)))return builderNotify('ผู้ตรวจงานต้องเป็นลูกค้าที่มีสิทธิ์ใน Project นี้ กรุณาเพิ่มอีเมลที่แท็บสิทธิ์ลูกค้าก่อน',true);
     try{
-      const batch=writeBatch(db);
-      batch.update(doc(db,'projects',projectId),{phaseDefinitions:defs,phaseSchemaVersion:2,phases:reconcileProgress(defs),updatedAt:serverTimestamp()});
-      const retained=new Set();
-      for(const phase of defs){
-        const id=phase.id,existing=phaseReviews[id];
-        if(!phase.reviewerUid)continue;
-        retained.add(id);
-        const taskIds=(phase.tasks||[]).map(t=>t.id);
-        const oldTaskIds=Object.keys(existing?.checks||{});
-        const sameChecks=taskIds.length===oldTaskIds.length&&taskIds.every(t=>oldTaskIds.includes(t));
-        if(!existing||existing.reviewerUid!==phase.reviewerUid||!sameChecks){
-          batch.set(doc(db,'projects',projectId,'phaseReviews',id),{
-            phaseId:id,reviewerUid:phase.reviewerUid,reviewerEmail:phase.reviewerEmail,
-            status:'draft',checks:Object.fromEntries(taskIds.map(t=>[t,false])),
-            feedback:'',reviewedAt:null,reviewedBy:'',updatedAt:serverTimestamp()
-          });
-        }
-      }
-      for(const oldId of Object.keys(phaseReviews))if(!retained.has(oldId))batch.delete(doc(db,'projects',projectId,'phaseReviews',oldId));
-      await batch.commit();
-      builderNotify('บันทึก Roadmap และกำหนดผู้ตรวจงานสำเร็จ');
-    }catch(e){builderNotify('บันทึก Builder ไม่สำเร็จ: '+e.message,true);}
+      await updateDoc(doc(db,'projects',projectId),{
+        phaseDefinitions:defs,phaseSchemaVersion:2,
+        phases:reconcileProgress(defs),updatedAt:serverTimestamp()
+      });
+      builderNotify('บันทึก Roadmap สำเร็จ');
+    }catch(e){builderNotify('บันทึกไม่สำเร็จ: '+e.message,true);}
   };
-
   $('copyClientLink').onclick=async()=>{const u=new URL('./client-dashboard.html',location.href);u.searchParams.set('project',projectId||'');await navigator.clipboard.writeText(u.toString());adminNotify('คัดลอกลิงก์หน้าลูกค้าแล้ว');};
   $('inviteForm').addEventListener('submit',async e=>{e.preventDefault();const target=$('clientProject').value;if(!target)return adminNotify('กรุณาเลือก Project',true);$('inviteBtn').disabled=true;try{adminNotify('กำลังสร้าง/อัปเดตบัญชี...');const msg=await provisionClient($('clientName').value,$('clientEmail').value,$('clientRole').value,target);adminNotify(msg);$('clientEmail').value='';$('clientName').value='';}catch(err){adminNotify('เพิ่มลูกค้าไม่สำเร็จ: '+err.message,true);}finally{$('inviteBtn').disabled=false;}});
 
