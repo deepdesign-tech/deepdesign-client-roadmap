@@ -24,27 +24,19 @@ function projectDefs(){return Array.isArray(data.phaseDefinitions)?data.phaseDef
 function phaseProgress(def,index){const p=data.phases||{};return p[def.id]||p[String(index)]||{status:'todo',tasks:{}};}
 function dateText(iso){if(!/^\d{4}-\d{2}-\d{2}$/.test(iso||''))return 'ยังไม่ระบุ';const [y,m,d]=iso.split('-');return d+'/'+m+'/'+(Number(y)+543);}
 function statusText(s){return ({active:'Active',paused:'Paused',completed:'Completed',archived:'Archived'})[s]||'Active';}
-function reviewStatusText(s){return ({draft:'รอ DeepDesign ส่งตรวจ',pending:'รอตรวจรับ',approved:'Approved',changes_requested:'ขอแก้ไข'})[s]||'ยังไม่ได้กำหนดผู้ตรวจ';}
+function reviewStatusText(r){
+  if(r?.reviewedByRole!=='admin')return 'รอ DeepDesign ตรวจ';
+  return ({pending:'รอตรวจงาน',approved:'Approved โดย DeepDesign',changes_requested:'ต้องแก้ไขงาน'})[r.status]||'รอตรวจงาน';
+}
 function reviewPanel(d){
-  const r=phaseReviews[d.id],tasks=Array.isArray(d.tasks)?d.tasks:[];
-  const reviewer=r?.reviewerEmail||d.reviewerEmail||'ยังไม่ได้กำหนด';
-  const responsible=d.assignee||'ยังไม่ได้กำหนด';
-  const canReview=!!r&&r.reviewerUid===currentUser?.uid&&role!=='admin'&&(data.status||'active')==='active'&&r.status==='pending';
-  const allChecked=tasks.every(t=>r?.checks?.[t.id]===true);
-  const checks=r?'<div class="tasks"><strong>Checklist ตรวจรับจากลูกค้า</strong>'+
-    (tasks.length?tasks.map(t=>'<label><input type="checkbox" data-review-check="'+esc(d.id)+'" data-review-task="'+esc(t.id)+'" '+(r.checks?.[t.id]?'checked':'')+' '+(!canReview?'disabled':'')+'> '+esc(t.label)+'</label>').join(''):'<p class="muted">ไม่มีรายการตรวจรับเพิ่มเติม</p>')+'</div>':'';
-  const actions=canReview?'<div class="builder-actions" style="margin-top:10px">'+
-      '<button type="button" data-review-approve="'+esc(d.id)+'" '+(!allChecked?'disabled':'')+'>Approve Phase</button>'+
-      '<button type="button" class="danger" data-review-changes="'+esc(d.id)+'">ขอแก้ไขงาน</button></div>'+
-      '<label>ความเห็น / รายละเอียดที่ต้องแก้ไข<textarea data-review-feedback="'+esc(d.id)+'" rows="2" maxlength="3000" placeholder="ระบุจุดที่ต้องแก้ไข (สำหรับปุ่ม ขอแก้ไขงาน)"></textarea></label>':'';
+  const r=phaseReviews[d.id]||{};
+  const status=reviewStatusText(r);
   return '<div class="notice" style="margin-top:15px">'+
-    '<div class="row"><strong>การตรวจรับงานของลูกค้า</strong><span class="status-pill">'+esc(reviewStatusText(r?.status))+'</span></div>'+
-    '<p class="muted">ผู้รับผิดชอบงาน: '+esc(responsible)+(d.assigneeEmail?' · '+esc(d.assigneeEmail):'')+'</p>'+
-    '<p class="muted">อีเมลผู้ตรวจรับ: '+esc(reviewer)+'</p>'+checks+
-    (r?.feedback?'<p><strong>ความเห็นจากการตรวจ:</strong> '+esc(r.feedback)+'</p>':'')+
-    (r?.reviewedAt?.toDate?'<p class="muted">ตรวจล่าสุด: '+esc(r.reviewedAt.toDate().toLocaleString('th-TH'))+'</p>':'')+
-    (canReview?'<p class="muted">ติ๊ก Checklist ตรวจรับให้ครบก่อนกด Approve หรือเลือก ขอแก้ไขงาน</p>':'')+
-    actions+'</div>';
+    '<div class="row"><strong>ผลการตรวจงานโดย DeepDesign</strong><span class="status-pill">'+esc(status)+'</span></div>'+
+    '<p class="muted">ผู้รับผิดชอบ: '+esc(d.assignee||'ยังไม่กำหนด')+(d.assigneeEmail?' · '+esc(d.assigneeEmail):'')+'</p>'+
+    (r.reviewedByRole==='admin'&&r.feedback?'<p><strong>หมายเหตุ:</strong> '+esc(r.feedback)+'</p>':'')+
+    (r.reviewedByRole==='admin'&&r.reviewedAt?.toDate?'<p class="muted">ตรวจล่าสุด: '+esc(r.reviewedAt.toDate().toLocaleString('th-TH'))+'</p>':'')+
+    '<p class="muted">DeepDesign เป็นผู้กด Approved และอัปเดตสถานะ ลูกค้าไม่ต้องกดตรวจรับ</p></div>';
 }
 function notify(t,e=false){$('message').textContent=t;$('message').className=e?'error':'ok';}
 function switchView(name){document.querySelectorAll('.client-view').forEach(v=>v.classList.toggle('active',v.id==='client-view-'+name));document.querySelectorAll('[data-client-view]').forEach(b=>b.classList.toggle('active',b.dataset.clientView===name));}
@@ -56,7 +48,7 @@ function renderOverview(){
   const pct=defs.length?Math.round(done/defs.length*100):0;
   $('doneMetric').textContent=done+'/'+defs.length;$('taskMetric').textContent=checked+'/'+totalTasks;$('doingMetric').textContent=doing;$('statusMetric').textContent=statusText(data.status||'active');$('percent').textContent=pct+'%';$('fill').style.width=pct+'%';
   $('sync').textContent='ข้อมูลอัปเดตเรียลไทม์ · '+(data.updatedAt?.toDate?.().toLocaleString('th-TH')||'เชื่อมต่อแล้ว');
-  $('overviewPhases').innerHTML=defs.length?defs.map((d,i)=>{const p=phaseProgress(d,i),st=p.status||'todo';return '<div class="notice"><div class="row"><strong>PHASE '+String(i+1).padStart(2,'0')+'</strong><span class="status-pill">'+({todo:'ยังไม่เริ่ม',doing:'กำลังดำเนินการ',review:'รอตรวจสอบ',done:'เสร็จสิ้น'})[st]+'</span></div><div style="margin-top:8px">'+esc(d.title||'Untitled Phase')+'</div><div class="muted">'+esc(d.label||'')+'</div><div class="muted" style="margin-top:6px">ระยะเวลางาน: '+esc(d.durationDays?d.durationDays+' วัน':'ยังไม่ระบุ')+' · กำหนดส่ง Phase: '+esc(dateText(d.dueDate))+'</div>'+(p.deliveredDate?'<div class="muted">ส่งงานจริง: '+esc(dateText(p.deliveredDate))+'</div>':'')+'<div style="margin-top:8px"><span class="status-pill">'+esc(reviewStatusText(phaseReviews[d.id]?.status))+'</span></div></div>';}).join(''):'<div class="muted">Project นี้ยังไม่มี Phase</div>';
+  $('overviewPhases').innerHTML=defs.length?defs.map((d,i)=>{const p=phaseProgress(d,i),st=p.status||'todo';return '<div class="notice"><div class="row"><strong>PHASE '+String(i+1).padStart(2,'0')+'</strong><span class="status-pill">'+({todo:'ยังไม่เริ่ม',doing:'กำลังดำเนินการ',review:'รอตรวจสอบ',done:'เสร็จสิ้น'})[st]+'</span></div><div style="margin-top:8px">'+esc(d.title||'Untitled Phase')+'</div><div class="muted">'+esc(d.label||'')+'</div><div class="muted" style="margin-top:6px">ระยะเวลางาน: '+esc(d.durationDays?d.durationDays+' วัน':'ยังไม่ระบุ')+' · กำหนดส่ง Phase: '+esc(dateText(d.dueDate))+'</div>'+(p.deliveredDate?'<div class="muted">ส่งงานจริง: '+esc(dateText(p.deliveredDate))+'</div>':'')+'<div style="margin-top:8px"><span class="status-pill">'+esc(reviewStatusText(phaseReviews[d.id]))+'</span></div></div>';}).join(''):'<div class="muted">Project นี้ยังไม่มี Phase</div>';
 }
 
 function renderRoadmap(){
@@ -80,39 +72,7 @@ function renderRoadmap(){
     const current=p[id]||p[idx]||{status:'todo',tasks:{}};current.deliveredDate=el.value;p[id]=current;
     await writeProject({phases:p});
   }));
-  document.querySelectorAll('[data-review-check]').forEach(el=>el.addEventListener('change',async()=>{
-    const id=el.dataset.reviewCheck,r=phaseReviews[id];
-    if(!r||r.reviewerUid!==currentUser?.uid||r.status!=='pending')return;
-    el.disabled=true;
-    try{
-      const checks={...(r.checks||{}),[el.dataset.reviewTask]:el.checked};
-      await updateDoc(doc(db,'projects',projectId,'phaseReviews',id),{checks,reviewedBy:currentUser.uid,updatedAt:serverTimestamp()});
-      notify('บันทึก Checklist ตรวจรับแล้ว');
-    }catch(e){notify('บันทึกการตรวจรับไม่สำเร็จ: '+e.message,true);renderRoadmap();}
-    finally{el.disabled=false;}
-  }));
-  document.querySelectorAll('[data-review-approve]').forEach(btn=>btn.addEventListener('click',async()=>{
-    const id=btn.dataset.reviewApprove,r=phaseReviews[id],def=projectDefs().find(p=>p.id===id);
-    if(!r||r.reviewerUid!==currentUser?.uid||r.status!=='pending'||!def?.tasks?.every(t=>r.checks?.[t.id]===true))return;
-    if(!confirm('ยืนยัน Approve งาน Phase นี้? หลังอนุมัติจะไม่สามารถแก้ไขผลตรวจรับได้ จนกว่า Admin จะส่งตรวจใหม่'))return;
-    btn.disabled=true;
-    try{
-      await updateDoc(doc(db,'projects',projectId,'phaseReviews',id),{status:'approved',reviewedBy:currentUser.uid,reviewedAt:serverTimestamp(),updatedAt:serverTimestamp()});
-      notify('Approved งาน Phase นี้แล้ว');
-    }catch(e){notify('Approve ไม่สำเร็จ: '+e.message,true);btn.disabled=false;}
-  }));
-  document.querySelectorAll('[data-review-changes]').forEach(btn=>btn.addEventListener('click',async()=>{
-    const id=btn.dataset.reviewChanges,r=phaseReviews[id];
-    if(!r||r.reviewerUid!==currentUser?.uid||r.status!=='pending')return;
-    const feedback=document.querySelector('[data-review-feedback="'+CSS.escape(id)+'"]')?.value.trim()||'';
-    if(feedback.length<4)return notify('กรุณาเขียนรายละเอียดที่ต้องการให้แก้ไขก่อนกดขอแก้ไขงาน',true);
-    if(!confirm('ยืนยันส่งคำขอแก้ไขงาน Phase นี้ให้ DeepDesign?'))return;
-    btn.disabled=true;
-    try{
-      await updateDoc(doc(db,'projects',projectId,'phaseReviews',id),{status:'changes_requested',feedback,reviewedBy:currentUser.uid,reviewedAt:serverTimestamp(),updatedAt:serverTimestamp()});
-      notify('ส่งคำขอแก้ไขงานแล้ว');
-    }catch(e){notify('ขอแก้ไขไม่สำเร็จ: '+e.message,true);btn.disabled=false;}
-  }));
+
 }
 
 function renderProject(){
@@ -143,6 +103,7 @@ function subscribeProject(id){
   if(reviewsUnsub){reviewsUnsub();reviewsUnsub=null;}
   projectId=id;phaseReviews={};$('project').value=id;
   history.replaceState(null,'','?project='+encodeURIComponent(id));
+  window.dispatchEvent(new CustomEvent('deepdesign:project-selected',{detail:{projectId:id}}));
   reviewsUnsub=onSnapshot(collection(db,'projects',id,'phaseReviews'),snap=>{
     phaseReviews=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));renderProject();
   },e=>notify('โหลดสถานะการตรวจรับไม่ได้: '+e.message,true));
