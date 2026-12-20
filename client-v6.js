@@ -22,6 +22,7 @@ function deepCopy(v){return JSON.parse(JSON.stringify(v));}
 function writable(){return role==='editor' && (data.status||'active')==='active';}
 function projectDefs(){return Array.isArray(data.phaseDefinitions)?data.phaseDefinitions:legacyTemplate;}
 function phaseProgress(def,index){const p=data.phases||{};return p[def.id]||p[String(index)]||{status:'todo',tasks:{}};}
+function dateText(iso){if(!/^\d{4}-\d{2}-\d{2}$/.test(iso||''))return 'ยังไม่ระบุ';const [y,m,d]=iso.split('-');return d+'/'+m+'/'+(Number(y)+543);}
 function statusText(s){return ({active:'Active',paused:'Paused',completed:'Completed',archived:'Archived'})[s]||'Active';}
 function notify(t,e=false){$('message').textContent=t;$('message').className=e?'error':'ok';}
 function switchView(name){document.querySelectorAll('.client-view').forEach(v=>v.classList.toggle('active',v.id==='client-view-'+name));document.querySelectorAll('[data-client-view]').forEach(b=>b.classList.toggle('active',b.dataset.clientView===name));}
@@ -33,14 +34,14 @@ function renderOverview(){
   const pct=defs.length?Math.round(done/defs.length*100):0;
   $('doneMetric').textContent=done+'/'+defs.length;$('taskMetric').textContent=checked+'/'+totalTasks;$('doingMetric').textContent=doing;$('statusMetric').textContent=statusText(data.status||'active');$('percent').textContent=pct+'%';$('fill').style.width=pct+'%';
   $('sync').textContent='ข้อมูลอัปเดตเรียลไทม์ · '+(data.updatedAt?.toDate?.().toLocaleString('th-TH')||'เชื่อมต่อแล้ว');
-  $('overviewPhases').innerHTML=defs.length?defs.map((d,i)=>{const p=phaseProgress(d,i),st=p.status||'todo';return '<div class="notice"><div class="row"><strong>PHASE '+String(i+1).padStart(2,'0')+'</strong><span class="status-pill">'+({todo:'ยังไม่เริ่ม',doing:'กำลังดำเนินการ',review:'รอตรวจสอบ',done:'เสร็จสิ้น'})[st]+'</span></div><div style="margin-top:8px">'+esc(d.title||'Untitled Phase')+'</div><div class="muted">'+esc(d.label||'')+'</div></div>';}).join(''):'<div class="muted">Project นี้ยังไม่มี Phase</div>';
+  $('overviewPhases').innerHTML=defs.length?defs.map((d,i)=>{const p=phaseProgress(d,i),st=p.status||'todo';return '<div class="notice"><div class="row"><strong>PHASE '+String(i+1).padStart(2,'0')+'</strong><span class="status-pill">'+({todo:'ยังไม่เริ่ม',doing:'กำลังดำเนินการ',review:'รอตรวจสอบ',done:'เสร็จสิ้น'})[st]+'</span></div><div style="margin-top:8px">'+esc(d.title||'Untitled Phase')+'</div><div class="muted">'+esc(d.label||'')+'</div><div class="muted" style="margin-top:6px">กำหนดส่ง: '+esc(dateText(d.dueDate))+' · ส่งงานจริง: '+esc(dateText(p.deliveredDate))+'</div></div>';}).join(''):'<div class="muted">Project นี้ยังไม่มี Phase</div>';
 }
 
 function renderRoadmap(){
   const defs=projectDefs();
   $('phases').innerHTML=defs.length?defs.map((d,i)=>{
     const pr=phaseProgress(d,i),st=pr.status||'todo',tasks=Array.isArray(d.tasks)?d.tasks:[];
-    return '<article class="card phase-card"><div class="row"><span class="tag">PHASE '+String(i+1).padStart(2,'0')+'</span><span class="muted">'+esc(d.label||'')+'</span></div><h3 style="margin-top:14px">'+esc(d.title||'Untitled Phase')+'</h3>'+(d.detail?'<p>'+esc(d.detail)+'</p>':'')+'<div class="tasks">'+(tasks.length?tasks.map((t,j)=>'<label><input type="checkbox" data-phase-id="'+esc(d.id)+'" data-phase-index="'+i+'" data-task-id="'+esc(t.id)+'" data-task-index="'+j+'" '+((pr.tasks?.[t.id]??pr.tasks?.[String(j)])?'checked':'')+' '+(!writable()?'disabled':'')+'> '+esc(t.label)+'</label>').join(''):'<div class="muted">ไม่มี Checklist</div>')+'</div><label>สถานะ<select data-status-phase="'+esc(d.id)+'" data-phase-index="'+i+'" '+(!writable()?'disabled':'')+'><option value="todo" '+(st==='todo'?'selected':'')+'>ยังไม่เริ่ม</option><option value="doing" '+(st==='doing'?'selected':'')+'>กำลังดำเนินการ</option><option value="review" '+(st==='review'?'selected':'')+'>รอตรวจสอบ</option><option value="done" '+(st==='done'?'selected':'')+'>เสร็จสิ้น</option></select></label></article>';
+    return '<article class="card phase-card"><div class="row"><span class="tag">PHASE '+String(i+1).padStart(2,'0')+'</span><span class="muted">'+esc(d.label||'')+'</span></div><h3 style="margin-top:14px">'+esc(d.title||'Untitled Phase')+'</h3>'+(d.detail?'<p>'+esc(d.detail)+'</p>':'')+'<div class="notice" style="margin:12px 0"><strong>กำหนดส่งงาน:</strong> '+esc(dateText(d.dueDate))+'</div>'+(writable()?'<label>วันที่ส่งงานจริง<input type="date" data-phase-delivered="'+esc(d.id)+'" data-phase-index="'+i+'" value="'+esc(pr.deliveredDate||'')+'"></label>':'<p class="muted"><strong>วันที่ส่งงานจริง:</strong> '+esc(dateText(pr.deliveredDate))+'</p>')+'<div class="tasks">'+(tasks.length?tasks.map((t,j)=>'<label><input type="checkbox" data-phase-id="'+esc(d.id)+'" data-phase-index="'+i+'" data-task-id="'+esc(t.id)+'" data-task-index="'+j+'" '+((pr.tasks?.[t.id]??pr.tasks?.[String(j)])?'checked':'')+' '+(!writable()?'disabled':'')+'> '+esc(t.label)+'</label>').join(''):'<div class="muted">ไม่มี Checklist</div>')+'</div><label>สถานะ<select data-status-phase="'+esc(d.id)+'" data-phase-index="'+i+'" '+(!writable()?'disabled':'')+'><option value="todo" '+(st==='todo'?'selected':'')+'>ยังไม่เริ่ม</option><option value="doing" '+(st==='doing'?'selected':'')+'>กำลังดำเนินการ</option><option value="review" '+(st==='review'?'selected':'')+'>รอตรวจสอบ</option><option value="done" '+(st==='done'?'selected':'')+'>เสร็จสิ้น</option></select></label></article>';
   }).join(''):'<div class="card empty-roadmap" style="grid-column:1/-1">Project นี้ยังไม่มี Roadmap</div>';
   $('editHint').textContent=role==='admin'
     ? 'Admin Preview — หน้านี้จำลองหน้าที่ลูกค้าเห็นแบบ Read-only'
@@ -50,6 +51,12 @@ function renderRoadmap(){
   }));
   document.querySelectorAll('[data-status-phase]').forEach(el=>el.addEventListener('change',async()=>{
     if(!writable())return;const p=deepCopy(data.phases||{}),id=el.dataset.statusPhase,idx=el.dataset.phaseIndex,current=p[id]||p[idx]||{tasks:{}};current.status=el.value;p[id]=current;await writeProject({phases:p});
+  }));
+  document.querySelectorAll('[data-phase-delivered]').forEach(el=>el.addEventListener('change',async()=>{
+    if(!writable())return;
+    const p=deepCopy(data.phases||{}),id=el.dataset.phaseDelivered,idx=el.dataset.phaseIndex;
+    const current=p[id]||p[idx]||{status:'todo',tasks:{}};current.deliveredDate=el.value;p[id]=current;
+    await writeProject({phases:p});
   }));
 }
 
