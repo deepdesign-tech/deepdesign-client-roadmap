@@ -5,7 +5,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, serverTimestamp,
-  collection, query, where, getDocs, arrayUnion, arrayRemove
+  collection, query, where, getDocs, arrayUnion, arrayRemove, writeBatch
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 const $ = id => document.getElementById(id);
@@ -207,7 +207,28 @@ if(!cfg?.apiKey||!cfg?.projectId){show('setup',true);}else{
   $('projectCreateForm').addEventListener('submit',async e=>{e.preventDefault();const name=$('newProjectName').value.trim(),id=cleanProjectId($('newProjectId').value),mode=$('newProjectTemplate').value;if(!name||!id)return projectNotify('กรุณากรอกชื่อและ Project ID',true);try{if((await getDoc(doc(db,'projects',id))).exists())throw new Error('Project ID นี้มีอยู่แล้ว');let defs=[];if(mode==='marketing')defs=deepCopy(legacyTemplate);if(mode==='current')defs=deepCopy(projectDefs());await setDoc(doc(db,'projects',id),{name,status:'active',phaseDefinitions:defs,phaseSchemaVersion:2,phases:{},kpi:{},notes:'',createdAt:serverTimestamp(),createdBy:currentUser.uid,updatedAt:serverTimestamp()});pendingProjectSelect=id;projectNotify('สร้าง Project สำเร็จ กำลังเปิด Project ใหม่');$('projectCreateForm').reset();$('newProjectTemplate').value='blank';projectIdManuallyEdited=false;}catch(err){projectNotify('สร้าง Project ไม่สำเร็จ: '+err.message,true);}});
   $('saveProjectSettings').onclick=async()=>{if(!projectId)return;try{await updateDoc(doc(db,'projects',projectId),{name:$('editProjectName').value.trim()||data.name,status:$('editProjectStatus').value,updatedAt:serverTimestamp()});projectNotify('บันทึก Project settings แล้ว');}catch(e){projectNotify('บันทึกไม่สำเร็จ: '+e.message,true);}};
   $('addPhase').onclick=()=>{builderPhases.push({id:uid('phase'),title:'',label:'',detail:'',tasks:[]});renderBuilder();}; $('resetBuilder').onclick=()=>resetBuilder();
-  $('saveBuilder').onclick=async()=>{if(!projectId)return;const defs=normalizedBuilder();if(defs.length>30)return builderNotify('กำหนดได้สูงสุด 30 Phase',true);try{await updateDoc(doc(db,'projects',projectId),{phaseDefinitions:defs,phaseSchemaVersion:2,phases:reconcileProgress(defs),updatedAt:serverTimestamp()});builderNotify('บันทึกโครงสร้าง Roadmap สำเร็จ');}catch(e){builderNotify('บันทึก Builder ไม่สำเร็จ: '+e.message,true);}};
+  $('saveBuilder').onclick=async()=>{
+    if(!projectId)return;
+    const defs=normalizedBuilder();
+    if(defs.length>30)return builderNotify('กำหนดได้สูงสุด 30 Phase',true);
+    try{
+      const ids=new Set(defs.map(p=>p.id));
+      const [fin,review]=await Promise.all([
+        getDocs(collection(db,'projects',projectId,'phaseFinances')),
+        getDocs(collection(db,'projects',projectId,'phaseReviews'))
+      ]);
+      const obsolete=[...fin.docs,...review.docs].filter(d=>!ids.has(d.id));
+      if(obsolete.length&&!confirm('การลบ Phase จะลบข้อมูลการเงิน/อนุมัติของ Phase นั้นถาวร ('+obsolete.length+' รายการ) ยืนยันหรือไม่?'))return;
+      if(obsolete.length>400)throw new Error('มีข้อมูลเก่าเกินจำนวนสำหรับการลบครั้งเดียว');
+      const batch=writeBatch(db);
+      batch.update(doc(db,'projects',projectId),{
+        phaseDefinitions:defs,phaseSchemaVersion:2,phases:reconcileProgress(defs),updatedAt:serverTimestamp()
+      });
+      obsolete.forEach(d=>batch.delete(d.ref));
+      await batch.commit();
+      builderNotify('บันทึกโครงสร้าง Roadmap สำเร็จ');
+    }catch(e){builderNotify('บันทึก Builder ไม่สำเร็จ: '+e.message,true);}
+  };
   $('inviteForm').addEventListener('submit',async e=>{e.preventDefault();const target=$('clientProject').value;if(!target)return adminNotify('กรุณาเลือก Project',true);$('inviteBtn').disabled=true;try{adminNotify('กำลังสร้าง/อัปเดตบัญชี...');const msg=await provisionClient($('clientName').value,$('clientEmail').value,$('clientRole').value,target);adminNotify(msg);$('clientEmail').value='';$('clientName').value='';}catch(err){adminNotify('เพิ่มลูกค้าไม่สำเร็จ: '+err.message,true);}finally{$('inviteBtn').disabled=false;}});
   $('copyClientLink').onclick=async()=>{const url=new URL(location.href);url.pathname=url.pathname.replace(/dashboard-v5\.html$/,'dashboard-v5.html');url.search='?project='+encodeURIComponent(projectId||'');await navigator.clipboard.writeText(url.toString());adminNotify('คัดลอกลิงก์ลูกค้าแล้ว');};
   onAuthStateChanged(auth,async u=>{if(!u){resetSession();return;}currentUser=u;show('login',false);$('identity').textContent=u.email;try{const snap=await getDoc(doc(db,'members',u.uid));if(!snap.exists())throw new Error('บัญชีนี้ยังไม่ได้รับสิทธิ์');const m=snap.data();if(m.active===false)throw new Error('บัญชีนี้ถูกปิดสิทธิ์');memberData=m;role=m.role;show('workspace',true);show('adminPanel',role==='admin');$('roleText').textContent=`สิทธิ์: ${role} · ${u.email}`;subscribeSelfMember(u.uid);if(role==='admin')subscribeAdminProjects();else loadClientProjects(Array.isArray(m.projects)?m.projects:[]);}catch(err){$('loginError').textContent=err.message;await signOut(auth);}});
