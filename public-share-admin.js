@@ -63,6 +63,7 @@ function safeProjection(){
 function safePaymentProjection(){
  const definitions=(Array.isArray(project?.phaseDefinitions)?project.phaseDefinitions:[]).slice(0,30);
  const statuses={};
+ if(project?.showFinancesToClients!==true||project?.status==='archived')return {projectId:selected,statuses};
  for(const phase of definitions){
   const id=String(phase.id||'');
   const raw=finances[id];
