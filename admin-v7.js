@@ -193,15 +193,28 @@ function renderProjectSelectors(){
 }
 function subscribeAdminProjects(){if(projectsUnsub)projectsUnsub();projectsUnsub=onSnapshot(collection(db,'projects'),snap=>{projectCatalog=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>String(a.name||a.id).localeCompare(String(b.name||b.id),'th'));renderProjectSelectors();},e=>projectNotify('โหลด Project ไม่สำเร็จ: '+e.message,true));}
 function subscribeProject(id){
-  if(!id)return;if(projectUnsub)projectUnsub();if(membersUnsub){membersUnsub();membersUnsub=null;}projectId=id;$('project').value=id;$('clientProject').value=id;$('clientProjectPage').value=id;history.replaceState(null,'','?project='+encodeURIComponent(id));
-  projectUnsub=onSnapshot(doc(db,'projects',id),snap=>{if(!snap.exists())return notify('ไม่พบ Project',true);data=snap.data();fillProjectSettings();metrics();renderProgress();resetBuilder();subscribeMembers(id);renderDashboardProjects();renderProjectGrid();},e=>notify('โหลดข้อมูลไม่ได้: '+e.message,true));
+  if(!id)return;
+  if(projectUnsub){projectUnsub();projectUnsub=null;}
+  if(membersUnsub){membersUnsub();membersUnsub=null;}
+  if(reviewsUnsub){reviewsUnsub();reviewsUnsub=null;}
+  projectId=id;projectMembers=[];phaseReviews={};
+  $('project').value=id;$('clientProject').value=id;$('clientProjectPage').value=id;
+  history.replaceState(null,'','?project='+encodeURIComponent(id));
+  reviewsUnsub=onSnapshot(collection(db,'projects',id,'phaseReviews'),snap=>{
+    phaseReviews=Object.fromEntries(snap.docs.map(d=>[d.id,d.data()]));renderProgress();
+  },e=>notify('โหลดสถานะตรวจรับไม่ได้: '+e.message,true));
+  subscribeMembers(id);
+  projectUnsub=onSnapshot(doc(db,'projects',id),snap=>{
+    if(!snap.exists())return notify('ไม่พบ Project',true);
+    data=snap.data();fillProjectSettings();metrics();renderProgress();resetBuilder();renderDashboardProjects();renderProjectGrid();
+  },e=>notify('โหลดข้อมูลไม่ได้: '+e.message,true));
 }
 function openProjectWorkspace(id){if(id&&id!==projectId)subscribeProject(id);switchView('project');switchProjectTab('overview');}
 
 function subscribeMembers(id){
   if(membersUnsub)membersUnsub();
   const q=query(collection(db,'members'),where('projects','array-contains',id));
-  membersUnsub=onSnapshot(q,snap=>{const rows=[];snap.forEach(d=>{const m=d.data();if(m.role!=='admin')rows.push({uid:d.id,...m});});rows.sort((a,b)=>String(a.email||'').localeCompare(String(b.email||'')));renderMembers(rows);},e=>adminNotify('โหลดรายชื่อลูกค้าไม่ได้: '+e.message,true));
+  membersUnsub=onSnapshot(q,snap=>{const rows=[];snap.forEach(d=>{const m=d.data();if(m.role!=='admin')rows.push({uid:d.id,...m});});rows.sort((a,b)=>String(a.email||'').localeCompare(String(b.email||'')));projectMembers=rows;renderMembers(rows);renderBuilder();},e=>adminNotify('โหลดรายชื่อลูกค้าไม่ได้: '+e.message,true));
 }
 function renderMembers(rows){
   $('memberRows').innerHTML=rows.length?rows.map(m=>'<tr><td>'+esc(m.displayName||'-')+'</td><td>'+esc(m.email||'-')+'</td><td><select data-role-uid="'+esc(m.uid)+'"><option value="viewer" '+(m.role==='viewer'?'selected':'')+'>Viewer</option><option value="editor" '+(m.role==='editor'?'selected':'')+'>Editor</option></select></td><td>'+(m.projects||[]).map(x=>'<span class="project-chip">'+esc(x)+'</span>').join('')+'</td><td>'+(m.active===false?'ปิดสิทธิ์':'ใช้งาน')+'</td><td><button class="secondary compact" data-reset="'+esc(m.email||'')+'">Reset</button> <button class="'+(m.active===false?'secondary':'danger')+' compact" data-toggle="'+esc(m.uid)+'" data-active="'+(m.active===false?'false':'true')+'">'+(m.active===false?'เปิด':'ปิด')+'</button> <button class="danger compact" data-remove="'+esc(m.uid)+'">ถอน Project</button></td></tr>').join(''):'<tr><td colspan="6" class="muted">ยังไม่มีลูกค้าใน Project นี้</td></tr>';
@@ -243,7 +256,7 @@ async function deleteProjectPermanently(){
     const next=projectCatalog.find(p=>p.id!==targetId);pendingProjectSelect=next?.id||null;projectId=null;data={};history.replaceState(null,'',location.pathname);switchView('projects');projectNotify('ลบ Project ถาวรแล้ว');
   }catch(e){projectNotify('ลบ Project ไม่สำเร็จ: '+e.message,true);}finally{btn.disabled=false;}
 }
-function resetSession(){if(projectUnsub)projectUnsub();if(projectsUnsub)projectsUnsub();if(membersUnsub)membersUnsub();projectId=null;data={};projectCatalog=[];show('adminApp',false);show('login',true);}
+function resetSession(){if(projectUnsub)projectUnsub();if(projectsUnsub)projectsUnsub();if(membersUnsub)membersUnsub();if(reviewsUnsub)reviewsUnsub();projectId=null;data={};projectCatalog=[];phaseReviews={};projectMembers=[];show('adminApp',false);show('login',true);}
 
 if(!cfg?.apiKey||!cfg?.projectId){show('setup',true);}else{
   const app=initializeApp(cfg);auth=getAuth(app);db=getFirestore(app);
@@ -301,7 +314,36 @@ if(!cfg?.apiKey||!cfg?.projectId){show('setup',true);}else{
 
   $('addPhase').onclick=()=>{builderPhases.push({id:uid('phase'),title:'',label:'',detail:'',tasks:[]});renderBuilder();};
   $('resetBuilder').onclick=()=>resetBuilder();
-  $('saveBuilder').onclick=async()=>{if(!projectId)return;const defs=normalizedBuilder();if(defs.length>30)return builderNotify('กำหนดได้สูงสุด 30 Phase',true);try{await updateDoc(doc(db,'projects',projectId),{phaseDefinitions:defs,phaseSchemaVersion:2,phases:reconcileProgress(defs),updatedAt:serverTimestamp()});builderNotify('บันทึกโครงสร้าง Roadmap สำเร็จ');}catch(e){builderNotify('บันทึก Builder ไม่สำเร็จ: '+e.message,true);}};
+  $('saveBuilder').onclick=async()=>{
+    if(!projectId)return;
+    const defs=normalizedBuilder();
+    if(defs.length>30)return builderNotify('กำหนดได้สูงสุด 30 Phase',true);
+    if(defs.some(d=>(d.tasks||[]).length>100))return builderNotify('Checklist ต่อ Phase ต้องไม่เกิน 100 รายการ',true);
+    if(defs.some(d=>d.reviewerUid&&!projectMembers.some(m=>m.uid===d.reviewerUid&&m.active!==false)))return builderNotify('ผู้ตรวจงานต้องเป็นลูกค้าที่มีสิทธิ์ใน Project นี้ กรุณาเพิ่มอีเมลที่แท็บสิทธิ์ลูกค้าก่อน',true);
+    try{
+      const batch=writeBatch(db);
+      batch.update(doc(db,'projects',projectId),{phaseDefinitions:defs,phaseSchemaVersion:2,phases:reconcileProgress(defs),updatedAt:serverTimestamp()});
+      const retained=new Set();
+      for(const phase of defs){
+        const id=phase.id,existing=phaseReviews[id];
+        if(!phase.reviewerUid)continue;
+        retained.add(id);
+        const taskIds=(phase.tasks||[]).map(t=>t.id);
+        const oldTaskIds=Object.keys(existing?.checks||{});
+        const sameChecks=taskIds.length===oldTaskIds.length&&taskIds.every(t=>oldTaskIds.includes(t));
+        if(!existing||existing.reviewerUid!==phase.reviewerUid||!sameChecks){
+          batch.set(doc(db,'projects',projectId,'phaseReviews',id),{
+            phaseId:id,reviewerUid:phase.reviewerUid,reviewerEmail:phase.reviewerEmail,
+            status:'pending',checks:Object.fromEntries(taskIds.map(t=>[t,false])),
+            feedback:'',reviewedAt:null,reviewedBy:'',updatedAt:serverTimestamp()
+          });
+        }
+      }
+      for(const oldId of Object.keys(phaseReviews))if(!retained.has(oldId))batch.delete(doc(db,'projects',projectId,'phaseReviews',oldId));
+      await batch.commit();
+      builderNotify('บันทึก Roadmap และกำหนดผู้ตรวจงานสำเร็จ');
+    }catch(e){builderNotify('บันทึก Builder ไม่สำเร็จ: '+e.message,true);}
+  };
 
   $('copyClientLink').onclick=async()=>{const u=new URL('./client-dashboard.html',location.href);u.searchParams.set('project',projectId||'');await navigator.clipboard.writeText(u.toString());adminNotify('คัดลอกลิงก์หน้าลูกค้าแล้ว');};
   $('inviteForm').addEventListener('submit',async e=>{e.preventDefault();const target=$('clientProject').value;if(!target)return adminNotify('กรุณาเลือก Project',true);$('inviteBtn').disabled=true;try{adminNotify('กำลังสร้าง/อัปเดตบัญชี...');const msg=await provisionClient($('clientName').value,$('clientEmail').value,$('clientRole').value,target);adminNotify(msg);$('clientEmail').value='';$('clientName').value='';}catch(err){adminNotify('เพิ่มลูกค้าไม่สำเร็จ: '+err.message,true);}finally{$('inviteBtn').disabled=false;}});
