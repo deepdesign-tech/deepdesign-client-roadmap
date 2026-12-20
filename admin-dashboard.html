@@ -126,6 +126,7 @@
           <button data-project-tab="overview" class="active">ภาพรวม</button>
           <button data-project-tab="roadmap">Roadmap Builder</button>
           <button data-project-tab="progress">ความคืบหน้า</button>
+          <button data-project-tab="finance">ตรวจงาน & การเงิน</button>
           <button data-project-tab="notes">Notes</button>
           <button data-project-tab="access">สิทธิ์ลูกค้า</button>
           <button data-project-tab="settings">ตั้งค่า</button>
@@ -159,6 +160,14 @@
         <section id="project-tab-progress" class="project-subview">
           <div class="section-head"><div><h3>ความคืบหน้า</h3><p class="muted">อัปเดต Checklist และสถานะของแต่ละ Phase</p></div></div>
           <div id="phases" class="roadmap-grid"></div><p id="message"></p>
+        </section>
+
+        <section id="project-tab-finance" class="project-subview">
+          <div class="section-head">
+            <div><h3>สถานะตรวจงานและการชำระเงิน</h3><p class="muted">DeepDesign เป็นผู้ Approve งานเท่านั้น และ Admin สามารถแก้ค่าใช้จ่ายของแต่ละ Phase ได้</p></div>
+          </div>
+          <div id="adminPhaseFinance" class="roadmap-grid"></div>
+          <p id="adminFinanceMessage" class="muted"></p>
         </section>
 
         <section id="project-tab-notes" class="project-subview">
@@ -200,6 +209,11 @@
               <label>ชื่อ Project<input id="editProjectName" maxlength="120"></label>
               <label>สถานะ<select id="editProjectStatus"><option value="active">Active</option><option value="paused">Paused</option><option value="completed">Completed / ปิดงานแล้ว</option><option value="archived">Archived</option></select></label>
               <label>Project ID<input id="editProjectId" readonly></label>
+              <label class="notice" style="display:flex;align-items:center;gap:12px">
+                <input id="showClientFinance" type="checkbox" style="width:20px;height:20px;margin:0">
+                <span><strong>แสดงค่าใช้จ่ายและสถานะชำระเงินให้ลูกค้า</strong>
+                <span class="muted" style="display:block">ปิดเป็นค่าเริ่มต้น ตั้งค่าแยกได้ราย Project</span></span>
+              </label>
               <div class="builder-actions"><button id="saveProjectSettings" type="button">บันทึกการตั้งค่า</button><button id="closeProject" class="secondary" type="button">ปิด Project / งานเสร็จแล้ว</button></div>
               <p id="projectLifecycleMessage" class="muted"></p>
             </div>
@@ -244,5 +258,6 @@
 </dialog>
 
 <script src="./firebase-config.js?v=20261017-exact"></script>
-<script type="module" src="./admin-v7.js?v=20261220-duration-phase-deadline"></script>
+<script type="module" src="./admin-v7.js?v=20261220-owner-admin-approval"></script>
+<script type="module" src="./phase-finance-v8.js?v=20261220-finance-a"></script>
 </body></html>
